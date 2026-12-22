@@ -340,11 +340,19 @@ function stance(s, z, v) {
     } else if (v <= 0 && b.s == 1 && b.g && !tag(s, b, "監軍")) {
       if (!b.n) b.s = s.f[i] = 4;
       else {
-        let dest = land[i].find((j) => Z(j) == z && [0, 4].includes(s.b[j].s));
-        if (dest) put(s, dest, 4, b.g, true);
+        let dest =
+          land[i].find((j) => Z(j) == z && [0, 4].includes(s.b[j].s)) ||
+          ids.find((j) => j != i && Z(j) == z && [0, 4].includes(s.b[j].s));
+        if (dest) {
+          put(s, dest, 4, b.g, true);
+          let wl = b.l.filter((x) => x[0] == "W");
+          b.l = b.l.filter((x) => x[0] != "W");
+          s.b[dest].l.push(...wl);
+          cleanArmy(s, b);
+        }
         b.g = 0;
       }
-    } else if (v == 2 && (b.s == 4 || (b.s == 1 && b.g))) rebel(s, i);
+    } else if (v == 2 && (b.s == 4 || (b.s == 1 && b.g))) rebel(s, i, false);
   }
 }
 function unrest(s, z, n) {
@@ -358,9 +366,15 @@ function put(s, i, h, n = 1, gray = false, gu = false) {
   b.s = h;
   b[gu ? "u" : gray || h == 4 ? "g" : "n"] += n;
 }
+function cleanArmy(s, b) {
+  if (b.a && !b.l.some((x) => !["游", "騎"].includes(face(s, x).P))) b.a = 0;
+}
 function discharge(s, id, gone = false) {
   let i = loc(s, id);
-  if (i) s.b[i].l = s.b[i].l.filter((x) => x != id);
+  if (i) {
+    s.b[i].l = s.b[i].l.filter((x) => x != id);
+    cleanArmy(s, s.b[i]);
+  }
   s.back[id] = gone ? 999 : s.t + 2;
 }
 function place(s, id, i) {
@@ -395,12 +409,42 @@ function occupy(s, i, h, n = 0, gray = false) {
   s.f[i] = h;
   put(s, i, h, n, gray);
 }
-function rebel(s, i) {
+function rebel(s, i, fullCity = true) {
   let b = s.b[i],
     l = b.l.filter((x) => L[x].back.tag == "起義"),
     n = Math.ceil(b.g / 2);
   b.l = b.l.filter((x) => !l.includes(x));
-  occupy(s, i, 2, Math.max(n, 1));
+  if (!fullCity && b.s == 1 && b.n > 0) {
+    b.g = 0;
+    cleanArmy(s, b);
+    let dest =
+      land[i].find((j) => s.b[j].s == 2) ||
+      land[i].find((j) => !s.b[j].s) ||
+      mine(s, 2)[0];
+    if (dest) {
+      put(s, dest, 2, Math.max(n, 1));
+      for (let x of l) {
+        s.flip[x] = 1;
+        place(s, x, dest);
+      }
+    }
+    return;
+  }
+  if (fullCity && b.s == 1 && b.n > 0 && b.g > 0) {
+    let esc = land[i].find((j) => (!s.b[j].s || s.b[j].s == 1) && pc(s, j) == 1);
+    if (esc) {
+      let blueStack = blank(1, b.n, 0, 0);
+      blueStack.a = b.a;
+      blueStack.e = b.e;
+      blueStack.l = b.l;
+      b.n = 0;
+      b.a = b.e = 0;
+      b.l = [];
+      join(s, esc, blueStack);
+    }
+  }
+  let conv = b.g ? Math.max(n, 1) : Math.max(Math.ceil(b.n / 2), 1);
+  occupy(s, i, 2, conv);
   for (let x of l) {
     s.flip[x] = 1;
     place(s, x, i);
@@ -414,7 +458,7 @@ function join(s, i, b) {
   if (b.a && v.a) setSW(s, b.s, b.s == 1 ? -10 : -6, true);
   v.s = b.s;
   v.a = v.a || b.a;
-  v.e = v.e || b.e;
+  v.e = v.e == 1 || b.e == 1 ? 1 : v.e || b.e;
   v.n += b.n;
   v.u += b.u;
   v.g += b.g;
@@ -427,7 +471,7 @@ export function supply(s, h) {
     if (pc(s, i) != h) continue;
     if (
       h == 1
-        ? city.includes(i) || (N[i].port && s.fleet) || (i == 90 && !s.temp.burma)
+        ? city.includes(i) || (N[i].port && s.fleet) || (i == 90 && !s.perm.burma)
         : h == 2
           ? i == s.cap[2] || capitals.includes(i) || s.perm.field == i
           : h == 3
@@ -440,7 +484,7 @@ export function supply(s, h) {
   }
   for (let i of q)
     for (let j of land[i]) {
-      if (a.has(j) || (pc(s, j) && pc(s, j) != h) || s.cut[edge(i, j)] || (s.fort[j] && s.f[j] != h))
+      if (a.has(j) || (pc(s, j) && pc(s, j) != h) || s.cut[edge(i, j)] || (s.fort[j] && pc(s, j) != h))
         continue;
       a.add(j);
       q.push(j);
@@ -499,6 +543,7 @@ function begin(s) {
   s.ja = 3;
   s.stage = 1;
   s.paid = [0, 0, 0];
+  if (s.fleet && pc(s, s.fleet) != 1) s.fleet = ids.find((i) => N[i].port && pc(s, i) == 1) || 0;
   log(s, scenes[s.sc] + " · 增援與整備");
   if (s.sc == 2) {
     s.river = false;
@@ -525,9 +570,11 @@ function begin(s) {
   );
 }
 function reinforce(s) {
-  let pool = [0, 0, 0],
+  let sup1 = supply(s, 1),
+    sup2 = supply(s, 2),
+    pool = [0, 0, 0],
     blue = Object.entries(M.meta.kmt_fixed_reinforcements)
-      .filter(([i]) => pc(s, +i) == 1)
+      .filter(([i]) => pc(s, +i) == 1 && sup1.has(+i))
       .flatMap(([i, n]) => Array(n).fill(+i)),
     count = Math.max(0, blue.length - [0, 1, 2, 3, 5, 10][s.inf] - (s.perm.bomb || 0));
   if (s.temp.austere) count = Math.ceil(count / 2);
@@ -535,18 +582,24 @@ function reinforce(s) {
   blue = blue.slice(0, count);
   for (let i of blue) put(s, i, 1, 1, gray-- > 0);
   for (let i of Object.keys(M.meta.kmt_warlord_reinforcements).map(Number))
-    if (pc(s, i) == 1 && s.stance[Z(i)] == 1) put(s, i, 1, 1, true);
+    if (pc(s, i) == 1 && s.stance[Z(i)] == 1 && sup1.has(i)) put(s, i, 1, 1, true);
+  let ccpFixed = [];
   for (let i of ids.filter(
-    (i) => pc(s, i) == 2 && (i == s.cap[2] || capitals.includes(i) || (N[i].base_area && s.f[i] == 2)),
-  ))
-    put(s, i, 2, i == s.cap[2] ? 2 : 1);
+    (i) => pc(s, i) == 2 && sup2.has(i) && (i == s.cap[2] || capitals.includes(i) || N[i].base_area),
+  )) {
+    let amt = i == s.cap[2] ? 2 : 1;
+    put(s, i, 2, amt);
+    for (let q = 0; q < amt; q++) ccpFixed.push(i);
+  }
   pool[2] = s.p.filter((x) => x == 2).length + (s.perm.C25 ? 3 : 0);
   for (let z in zones) {
-    let i = ids.find((i) => N[i].terrain == "rural" && Z(i) == z && pc(s, i) == 2);
+    let i =
+      ids.find((i) => N[i].terrain == "rural" && Z(i) == z && pc(s, i) == 2) ||
+      ids.find((i) => N[i].base_area && Z(i) == z && pc(s, i) == 2);
     if (
       i &&
       mine(s, 2).reduce((a, i) => a + s.b[i].u, 0) <
-        6 - (s.perm.salt ? 2 : 0) + (s.perm.W26 ? 2 : 0) + +(s.pol > 0 && s.pol <= 2)
+        6 - (s.perm.salt ? 2 : 0) + (s.perm.W26 ? 2 : 0) + +(s.pol > 0)
     )
       put(s, i, 2, 1, false, true);
   }
@@ -555,14 +608,23 @@ function reinforce(s) {
     if (ok && !s.perm.noAid && (roll(s) + +(s.pol <= -5) - (s.perm.burma ? 2 : 0) >= 6 || s.perm.W10))
       aid[1]++;
   if ((pc(s, 2) == 2 || pc(s, 76) == 2) && roll(s) >= 6) aid[2] = 2;
-  s.perm.salt = s.perm.noAid = s.perm.burma = s.perm.bomb = 0;
+  s.perm.salt = s.perm.noAid = s.perm.bomb = 0;
   for (let h of [2, 1]) {
-    let targets = mine(s, h).filter((i) => supply(s, h).has(i));
+    let sup = supply(s, h),
+      targets = mine(s, h).filter((i) => sup.has(i));
     if (!targets.length) continue;
     let opts = targets.map((i) => site(i, "增援 +" + (pool[h] + aid[h]) + " SP", { add: pool[h] + aid[h] }));
-    for (let i of mine(s, h))
-      if (s.b[i].e < 0 && (aid[h] || pool[h] >= 2 || (h == 1 && count >= 2)))
-        opts.push(site(i, "修復精銳", { fix: 1, tax: aid[h] ? 0 : 2, blue }));
+    let fixedList = h == 1 ? blue : ccpFixed;
+    for (let i of targets)
+      if (s.b[i].e < 0 && (aid[h] || pool[h] >= 2 || fixedList.length >= 2))
+        opts.push(
+          site(i, "修復精銳", {
+            fix: 1,
+            tax: aid[h] ? 0 : 2,
+            remAid: Math.max(0, aid[h] - (h == 1 ? 1 : 2)),
+            fixed: fixedList,
+          }),
+        );
     if (opts.length > targets.length || pool[h] + aid[h])
       push(s, ask(h, "增援配置 · 外援 " + aid[h] + " SP", opts, { kind: "aid", pool: pool[h] }));
   }
@@ -585,8 +647,16 @@ function arrive(s) {
       }
   for (let [id, t] of Object.entries(s.back))
     if (t <= s.t) {
-      let h = id[0] == "J" ? 3 : id[0] == "C" || face(s, id).tag == "起義" ? 2 : 1;
-      let a = mine(s, h).filter((i) => supply(s, h).has(i));
+      let wz = id[0] == "W" ? zones.indexOf(L[id].region_theater) : -1;
+      let h =
+        id[0] == "J"
+          ? 3
+          : id[0] == "C" || face(s, id).tag == "起義"
+            ? 2
+            : id[0] == "W" && s.sc == 1 && wz >= 0 && s.stance[wz] != 1
+              ? 4
+              : 1;
+      let a = mine(s, h).filter((i) => (h == 4 ? Z(i) == wz : supply(s, h).has(i)));
       if (a.length && h < 3)
         push(
           s,
@@ -610,6 +680,10 @@ function deal(s) {
 }
 function nextRound(s) {
   s.round = {};
+  if (s.perm.noAirNext) {
+    s.round.noAir = true;
+    s.perm.noAirNext = 0;
+  }
   s.r++;
   push(s, { k: "round" });
 }
@@ -691,7 +765,7 @@ function check(s, final = false, atEnd = false) {
   if (!final) return;
   if (s.sc == 1) {
     if (
-      p[2] + mine(s, 2).filter((i) => N[i].base_area && supply(s, 2).has(i)).length >= 2 &&
+      p[2] + ids.filter((i) => N[i].base_area && pc(s, i) == 2 && supply(s, 2).has(i)).length >= 2 &&
       red >= 10 &&
       (b >= 50 || s.pol > 0)
     )
@@ -701,8 +775,7 @@ function check(s, final = false, atEnd = false) {
   if (s.sc == 3) {
     if (val[2] >= 10 && town([41, 42], 2)) return win(2, "渡江決勝");
     if ((town([41, 42, 56], 1) >= 2 && p[1] >= 7) || val[1] >= val[2]) return win(1, "守住長江防線");
-    if (val[2] == 9 && p[1] <= 6) return win(a == b ? 0 : a > b ? 1 : 2, "南北對峙，意志決勝");
-    return win(0, "南北對峙");
+    return win(a == b ? 0 : a > b ? 1 : 2, "南北對峙，意志決勝");
   }
   win(
     val[1] == val[2] ? 0 : val[1] > val[2] ? 1 : 2,
@@ -749,7 +822,9 @@ function close(s) {
     let a = supply(s, h);
     for (let i of mine(s, h))
       if (a.has(i)) {
-        if (reg(s.b[i])) s.f[i] = h;
+        let b = s.b[i],
+          isCav = !b.a && b.l.length && rank(s, b).P == "騎";
+        if (reg(b) && !isCav) s.f[i] = h;
         else if (s.f[i] != h) s.f[i] = 0;
       }
   }
@@ -772,24 +847,26 @@ function close(s) {
     log(s, "長江艦隊起義");
   }
   s.stage = 5;
+  s.oosTurn ??= {};
   let loss = (n) => (n < 3 ? 0 : n < 7 ? 1 : 2);
   for (let h of [1, 2, 3, 4]) {
     let a = supply(s, h);
     for (let i of mine(s, h)) {
       let b = s.b[i];
-      if (
-        (s.perm.W31 && [75, 76].includes(i) && h == 2) ||
-        s.temp.noAttr == i ||
-        (b.l.includes("W24") && face(s, "W24").P == "騎")
-      )
+      if (!a.has(i)) s.oosTurn[i] = (s.oosTurn[i] || 0) + 1;
+      else delete s.oosTurn[i];
+      if ((s.perm.W31 && [75, 76].includes(i) && h == 2) || s.temp.noAttr == i || s.temp.noAttr === true)
         continue;
       let f = (n) => (city.includes(i) && n <= 3 ? 0 : loss(n)),
-        n = h == 3 ? 0 : f(reg(b));
-      if (!a.has(i) && !(b.a && tag(s, b, "政委"))) n += f(reg(b) - n) + (s.temp.salt && h == 2 ? 1 : 0);
+        n = h == 3 ? 0 : f(reg(b)),
+        maCav = b.l.includes("W24") && face(s, "W24").P == "騎";
+      if (!a.has(i) && !(b.a && tag(s, b, "政委")) && !maCav) n += f(reg(b) - n) + (s.temp.salt && h == 2 ? 1 : 0);
       if (n && h == 1 && !a.has(i) && canAir(s, i)) {
         s.air--;
-        n--;
-        log(s, name(i) + " · 空投減免損耗");
+        if (s.oosTurn[i] < 2 || roll(s) - (s.inf >= 3 ? 1 : 0) >= 7) {
+          n--;
+          log(s, name(i) + " · 空投減免損耗");
+        } else log(s, name(i) + " · 連圍空投受阻");
       }
       if (n) {
         hurt(s, b, n);
@@ -819,7 +896,7 @@ export const canAir = (s, i) =>
       pc(s, j) == 1 &&
       j != s.temp.closed &&
       distance[i][j] <= 3 &&
-      (s.inf < 4 || (j == 51 && i == 51)),
+      (s.inf < 4 || j == 51),
   );
 const light = (s, b) => ["游", "騎"].includes(rank(s, b).P) || !reg(b),
   threshold = (s, b) => Math.max(1, rank(s, b).S + +(b.s == 1 && s.inf >= 4) - +!!s.temp["fast" + b.s]),
@@ -866,27 +943,62 @@ function dip(s, h, z, gold = 0, bonus = 0) {
   log(s, zones[z] + "外交 " + n + " / 9");
   if (n < 9) return;
   if (h == 1) {
-    stance(s, z, n >= 12 ? 1 : s.stance[z] + 1);
+    stance(s, z, Math.min(1, n >= 12 ? 1 : s.stance[z] + 1));
     s.unrest[z] = 0;
   } else if (s.stance[z] == 1 && n < 12) unrest(s, z, 2);
   else stance(s, z, -1);
 }
-function take(s, b, n, moveLeaders = true, grayFirst = false) {
+function take(s, b, n, moveLeaders = true, grayFirst = false, maxLeaders = Infinity) {
   let a = blank(b.s);
   for (let k of grayFirst ? ["g", "u", "n"] : ["n", "g", "u"]) {
     a[k] = Math.min(n, b[k]);
     b[k] -= a[k];
     n -= a[k];
   }
-  if (moveLeaders || !num(b)) {
+  if (!num(b)) {
     a.a = b.a;
     a.e = b.e;
     a.l = b.l;
     b.a = b.e = 0;
     b.l = [];
+    b.s = 0;
+  } else if (moveLeaders) {
+    if (maxLeaders < b.l.length) {
+      let pickL = b.a
+        ? b.l.filter((x) => x != boss(s, b)).slice(0, maxLeaders)
+        : b.l.slice(0, maxLeaders);
+      a.l = pickL;
+      b.l = b.l.filter((x) => !pickL.includes(x));
+      cleanArmy(s, b);
+    } else if (maxLeaders == Infinity) {
+      a.a = b.a;
+      a.e = b.e;
+      a.l = b.l;
+      b.a = b.e = 0;
+      b.l = [];
+    } else {
+      a.l = b.l.slice(0, maxLeaders);
+      b.l = b.l.slice(maxLeaders);
+      cleanArmy(s, b);
+    }
   }
-  if (!num(b)) b.s = 0;
   return a;
+}
+function leaderReach(s, h, start) {
+  let seen = new Set([start]),
+    q = [[start, 0]];
+  while (q.length) {
+    let [u, d] = q.shift();
+    if (d >= 10) continue;
+    for (let v of land[u]) {
+      if (seen.has(v)) continue;
+      if (s.b[v].s && s.b[v].s != h) continue;
+      seen.add(v);
+      q.push([v, d + 1]);
+    }
+  }
+  seen.delete(start);
+  return seen;
 }
 function railReach(s, h, i) {
   let a = new Set([i]);
@@ -903,9 +1015,11 @@ function redeploy(s, t) {
     let targets = railReach(s, h, i);
     if (s.fleet && h == 1 && N[i].port && !s.temp.noSea)
       targets.push(...ids.filter((j) => j != i && N[j].port && pc(s, j) == h));
-    for (let j of new Set(targets))
-      for (let n = 1; n <= Math.min(reg(b), left); n++)
+    for (let j of new Set(targets)) {
+      let cap = s.b[j].a ? Math.max(0, size(s, h) - num(s.b[j])) : left;
+      for (let n = 1; n <= Math.min(reg(b), left, cap); n++)
         a.push(site(i, "調往" + name(j) + "　" + n + " SP", { j, n }));
+    }
   }
   return a;
 }
@@ -924,8 +1038,18 @@ const activate = (s, h, i, params = {}) => ({
   k: "march",
   h,
   i,
+  has: !!(s.b[i].l.length || s.b[i].a),
   mp:
-    params.mp || (!s.b[i].l.length ? 5 : s.b[i].a ? 6 : light(s, s.b[i]) || tag(s, s.b[i], "穿插") ? 10 : 8),
+    params.mp ||
+    (!s.b[i].l.length
+      ? !reg(s.b[i])
+        ? 10
+        : 5
+      : s.b[i].a
+        ? 6
+        : light(s, s.b[i]) || tag(s, s.b[i], "穿插")
+          ? 10
+          : 8),
   path: [i],
   ...params,
 });
@@ -962,8 +1086,8 @@ function playOptions(s, h) {
             a.push(site(i, "散兵 " + m + " SP", { act: "go", m }));
         if (n >= 2 && hasRoom && !b.a && b.l.length && !light(s, b) && reg(b) >= 5 && locs.has(i))
           a.push(site(i, "組建兵團", { act: "build" }));
-        if (b.l.length > 1) a.push(site(i, "調動或撤換將領", { act: "leader" }));
       }
+      if (own.some((j) => s.b[j].l.length)) a.push(op("調動或撤換將領", { act: "leader" }));
       if (pcOpts(s, h).length) a.push(op("政治插旗 × " + n, { act: "pc" }));
       if (s.sc == 1 && n >= 2)
         for (let z in zones) {
@@ -1010,7 +1134,13 @@ function doPlay(s, h, a) {
       if (mine(s, h).some((j) => !s.b[j].a && +rank(s, s.b[j]).P > +rank(s, b).P)) setSW(s, h, -2);
       return build(s, i);
     case "leader":
-      return push(s, { k: "leader", h, i, done: [] });
+      return push(s, {
+        k: "leader",
+        h,
+        i,
+        done: [],
+        bosses: Object.fromEntries(mine(s, h).filter((j) => s.b[j].a).map((j) => [j, boss(s, s.b[j])])),
+      });
     case "pc":
       return push(s, { k: "flags", h, left: n });
     case "dip":
@@ -1029,7 +1159,7 @@ function doPlay(s, h, a) {
       break;
     case "purge":
       delete s.spy[i];
-      if (b.a || tag(s, b, "監軍")) unrest(s, Z(i), -1);
+      if (b.s == 1 && (b.a || tag(s, b, "監軍"))) unrest(s, Z(i), -1);
       break;
     case "lower":
       inflation(s, -1);
@@ -1056,10 +1186,11 @@ function openGate(s, i) {
     a = land[i].filter((j) => s.b[j].s == 2);
   delete s.fort[i];
   if (b.s == 2) return;
+  if (!a.length) a = mine(s, 2).filter((j) => distance[i][j] <= 2);
   if (!a.length) {
-    let j = by(mine(s, 2), (j) => -distance[i][j]);
-    if (j) a.push(j);
-    else return;
+    s.temp["gate" + i] = 1;
+    unrest(s, Z(i), 1);
+    return;
   }
   for (let id of [...b.l])
     if (L[id].back.tag == "起義") {
@@ -1080,7 +1211,7 @@ function moves(s, t) {
     n = t.limit || Math.min(num(b), b.a ? size(s, h) : light(s, b) ? 3 : 6),
     u = !reg(b),
     locs = supply(s, h),
-    has = b.l.length || b.a,
+    has = t.has !== undefined ? t.has : !!(b.l.length || b.a),
     add = (j, c, k = "step", label = "行軍", extra = {}) => {
       if (c > mp || !j || (j == i && k == "step")) return;
       let v = s.b[j],
@@ -1089,8 +1220,9 @@ function moves(s, t) {
       if (k == "step") {
         if (
           (v.s && v.s != h && !en && v.s != 5) ||
-          (!has && pc(s, j) == 3 - h && s.p[area(j)] == 3 - h) ||
+          (!has && !u && pc(s, j) && pc(s, j) != h && s.p[area(j)] && s.p[area(j)] != h) ||
           (u && en && reg(v) && city.includes(j)) ||
+          (u && !en && s.fort[j] >= 2 && pc(s, j) && pc(s, j) != h) ||
           (v.a && b.a && v.s == h) ||
           (s.perm.frozen && Z(j) == 0) ||
           (s.round.peace?.includes(Z(j)) && en) ||
@@ -1112,8 +1244,7 @@ function moves(s, t) {
         if (
           h == 1 &&
           s.sc != 2 &&
-          tag(s, b, "鎖省") &&
-          Z(i) != Z(j) &&
+          b.l.some((x) => face(s, x).tag == "鎖省" && L[x].region_theater && L[x].region_theater != N[j].theater) &&
           en &&
           t.oc &&
           t.oc < threshold(s, b) + 1
@@ -1145,7 +1276,7 @@ function moves(s, t) {
       rail(s, i, j) &&
       pc(s, j) == h &&
       pc(s, i) == h &&
-      s.inf < 2 &&
+      (h != 1 || s.inf < 2) &&
       !t.rain &&
       !(h == 1 && s.temp.noRail)
     )
@@ -1153,11 +1284,19 @@ function moves(s, t) {
     add(j, c);
     if (type.includes("rail")) {
       if (rail(s, i, j)) add(j, u || t.cheap ? 1 : 2, "cut", "破軌");
-      else if (!u && locs.has(i) && s.cut[edge(i, j)] == 1) add(j, s.inf >= 3 ? 4 : 3, "repair", "搶修");
+      else if (!u && locs.has(i) && s.cut[edge(i, j)] == 1)
+        add(j, h == 1 && s.inf >= 3 ? 4 : 3, "repair", "搶修");
     }
   }
-  if (!u && locs.has(i) && pc(s, i) == h && s.inf < 5 && (s.fort[i] || 0) < 2 && mp >= (t.fort ? 2 : 3))
-    add(i, mp, "fort", "修築工事");
+  if (
+    !u &&
+    locs.has(i) &&
+    pc(s, i) == h &&
+    (h != 1 || s.inf < 5) &&
+    (s.fort[i] || 0) < 2 &&
+    mp >= (t.fort ? 2 : 3)
+  )
+    add(i, t.fort ? 2 : mp, "fort", "修築工事");
   const commissarRoot =
     h == 2 &&
     tag(s, b, "政委") &&
@@ -1176,17 +1315,25 @@ function moves(s, t) {
   if (h == 1 && s.river && N[i].yangtze_port)
     for (let j of ids) if (N[j].yangtze_port && pc(s, j) == h) add(j, 2, "step", "河運", { carry: 3 });
   if (h == 1 && N[i].airport && s.inf <= 2 && canAir(s, i) && !t.noAir && (s.sc != 2 || s.perm.W01))
-    for (let j of ids) if (N[j].airport && pc(s, j) == h) add(j, 3, "step", "空運", { air: 1, carry: 3 });
+    for (let j of ids)
+      if (N[j].airport && pc(s, j) == h && j != s.temp.closed)
+        add(j, 3, "step", "空運", { air: 1, carry: 3 });
   if (N[i].port && ((h == 1 && s.fleet && !s.temp.noSea) || (h == 2 && s.perm.C04)))
     for (let j of ids)
       if (N[j].port && (h == 1 || adj[i].includes(j)))
-        add(j, pc(s, j) == h ? (s.inf >= 3 ? 4 : 3) : 4, "step", pc(s, j) == h ? "海運" : "登陸", {
+        add(j, pc(s, j) == h ? (h == 1 && s.inf >= 3 ? 4 : 3) : 4, "step", pc(s, j) == h ? "海運" : "登陸", {
           sea: 1,
           carry: t.major ? 6 : 3,
         });
   if (t.transport && [17, 19, 28, 10].some((j) => pc(s, j) == 1))
     for (let d of [17, 19, 28, 10]) if (pc(s, d) == 1) add(d, mp, "step", "戰略接運", { carry: 4 });
-  if (t.target && i != t.target && mp >= 1 && !a.some((x) => x.j == t.target && x.cmd == "step"))
+  if (
+    t.target &&
+    i != t.target &&
+    mp >= 1 &&
+    distance[i][t.target] <= 2 &&
+    !a.some((x) => x.j == t.target && x.cmd == "step")
+  )
     add(t.target, mp, "step", "事件突進");
   return a;
 }
@@ -1219,7 +1366,8 @@ function march(s, t, a) {
       let n = Math.min(3, b.u);
       b.u -= n;
       b.n += n;
-      for (let id of b.l) if (face(s, id).P == "游" && L[id].back.tag != "忠烈") s.flip[id] = 1;
+      for (let id of b.l)
+        if (id != "C01" && face(s, id).P == "游" && L[id].back.tag != "忠烈") s.flip[id] = 1;
     }
     if (cmd == "cut") s.cut[edge(i, j)] = 1;
     if (cmd == "repair") {
@@ -1240,14 +1388,16 @@ function march(s, t, a) {
     let next = s.q.find((q) => q.k == "campaign" && q.id == t.id);
     if (next) next.noTransport = true;
   }
-  let moving = take(s, b, marchStrength(s, t, a));
+  let fromSupplied = h == 4 || supply(s, h).has(i),
+    isLift = !!(a.carry && (a.sea || a.air || a.label == "河運")),
+    moving = take(s, b, marchStrength(s, t, a), t.has !== false, false, isLift ? 1 : Infinity);
   t.i = j;
   t.adjusted = 0;
   t.path.push(j);
   t.limit = num(moving);
   if (j == 88 && moving.l.includes("C01")) s.flip.C01 = 1;
   if ([87, 88].includes(j) && moving.l.includes("C04")) s.flip.C04 = 1;
-  if (s.b[j].s == 5) {
+  if (s.b[j].s == 5 && reg(moving) > 0 && fromSupplied) {
     moving.n++;
     s.b[j] = blank();
     s.f[j] = h;
@@ -1259,6 +1409,7 @@ function march(s, t, a) {
     h,
     t,
     sea: a.sea,
+    supplied: fromSupplied,
     bonus: (t.bonus || 0) + (s.temp["gate" + j] ? 2 : 0),
   };
   if (enemy(s, h, s.b[j].s)) {
@@ -1268,6 +1419,11 @@ function march(s, t, a) {
       if (q) q.bonus = 0;
     }
     return battle(s, ctx);
+  }
+  if (s.fort[j] && pc(s, j) && pc(s, j) != h) {
+    delete s.fort[j];
+    t.halt = 1;
+    log(s, name(j) + " · 攻克敵方空工事停步");
   }
   if (a.sea) s.f[j] = h;
   let targets = land[j].filter(
@@ -1297,7 +1453,7 @@ function march(s, t, a) {
 }
 function arriveMove(s, x) {
   join(s, x.i, x.b);
-  if (x.t?.mp > 0 && x.t.path.length < 18) push(s, x.t);
+  if (x.t?.mp > 0 && !x.t.halt && x.t.path.length < 18) push(s, x.t);
 }
 
 export const CRT = [
@@ -1330,19 +1486,27 @@ function mods(s, x) {
     ratio = (v, w) =>
       Math.max(0, Math.min(4, Math.floor(num(v) / Math.max(1, num(w))) - 1)) * (num(v) >= 3 * num(w) ? 1 : 0),
     ass = (v, m) => (v.a ? Math.min(m ? 2 : 1, Math.max(0, v.l.length - 1)) : 0);
-  let terrain = clamp(
-    ({ city: 1, mountain: 2, island: 2, forest: 1 }[ter] || 0) +
-      (s.fort[i] || 0) -
-      +!!(tag(s, a, "攻堅") || (h == 1 && s.perm.E11 && N[i].base_area)) -
-      (x.breach || 0),
-    0,
-    3,
-  );
-  let mod = (v, k) =>
+  let rawTer = clamp(({ city: 1, mountain: 2, island: 2, forest: 1 }[ter] || 0) + (s.fort[i] || 0), 0, 3),
+    canBreach = ter == "city" || capitals.includes(i) || (s.fort[i] || 0) > 0,
+    terrain = Math.max(
+      0,
+      rawTer -
+        +!!((tag(s, a, "攻堅") && canBreach) || (h == 1 && s.perm.E11 && N[i].base_area)) -
+        (x.breach || 0),
+    );
+  let naval = (v) =>
+    v.s == 1 &&
+    !s.temp.noSea &&
+    ((s.fleet && (s.fleet == i || (x.sea && N[i].port && h == 1))) || (s.river && N[i].yangtze_port))
+      ? s.perm.guns
+        ? 2
+        : 1
+      : 0;
+  let mod = (v) =>
     +(v.e == 1) +
     (s.perm.E26 && tag(s, v, "政委") ? 1 : 0) +
-    (v.s == 1 && s.fleet == i && !s.temp.noSea ? (s.temp.guns ? 2 : 1) : 0) +
-    (v.s == 3 && s.perm.J28 ? -1 : 0) +
+    naval(v) +
+    (v.s == 3 && v == d && s.perm.J28 ? -1 : 0) +
     (x.dr?.[v.s] || 0);
   let ad =
     aa +
@@ -1351,25 +1515,30 @@ function mods(s, x) {
     mod(a) +
     (x.bonus || 0) +
     (x.ship || 0) +
+    (h == 1 && d.s == 3 && i == 72 && (a.l.includes("K08") || a.l.includes("K21")) ? 2 : 0) +
     (x.planes || 0) * (["city", "plain", "island"].includes(ter) ? 2 : 1) +
     (!supply(s, d.s).has(i) && d.s <= 3 ? 2 : 0) -
     (h == 1 && !a.n && Z(from) != Z(i) && s.sc != 2 ? 1 : 0) +
     (s.perm.C32 && a.a && h == 2 && num(a) >= 2 * num(d) ? 1 : 0) -
     (x.sea && h == 2 && !s.perm.freeSea ? 2 : 0) -
     (s.temp.E05 && h == 1 && a.g ? 1 : 0);
+  let ironWall = ter == "city" || ter == "mountain" || (s.fort[i] || 0) > 0,
+    lockHome = d.l.some(
+      (id) => face(s, id).tag == "鎖省" && (!L[id].region_theater || L[id].region_theater == N[i].theater),
+    );
   let def =
     dd +
     ass(d, dd >= aa) +
     ratio(d, a) +
     mod(d) +
     terrain +
-    +(tag(s, d, "鐵壁") && !!terrain) +
-    +(tag(s, d, "鎖省") && s.stance[Z(i)] != 2) +
+    +(tag(s, d, "鐵壁") && ironWall) +
+    +(lockHome && s.stance[Z(i)] != 2) +
     +(d.u > 0 && ["mountain", "forest"].includes(ter)) +
     (x.inter ? 2 : 0) +
     (x.def || 0) +
     (i == 22 && d.s == 1 ? s.temp.taiyuan || 0 : 0) +
-    (s.river && h == 2 && roads[edge(from, i)]?.startsWith("yangtze") ? 2 : 0) +
+    (s.river && d.s == 1 && h != 1 && roads[edge(from, i)]?.startsWith("yangtze") ? 2 : 0) +
     (s.perm.C19 && d.s == 1 && i == 51 ? 3 : 0) +
     +!!(s.perm.W30 && d.s == 2 && [1, 2].includes(Z(i)) && N[i].base_area) +
     (!x.supplied && h <= 3 ? 2 : 0);
@@ -1389,7 +1558,8 @@ function retreat(s, x, att = false) {
     pool,
   ])
     if (arr.length) return arr;
-  if (h == 1 && s.fleet && N[i].port) return ids.filter((j) => j != i && N[j].port && pc(s, j) == 1);
+  if (h == 1 && s.fleet && !s.temp.noSea && !(i == 19 && s.temp.noSea19) && N[i].port)
+    return ids.filter((j) => j != i && N[j].port && pc(s, j) == 1);
   return [];
 }
 function battle(s, x) {
@@ -1408,7 +1578,9 @@ function battle(s, x) {
   x.dr = [0, 0, 0, 0, 0];
   x.played = {};
   x.supplied =
-    h == 4 || (h == 3 && (!from || N[i].port || !land[i].includes(from))) || supply(s, h).has(from);
+    x.supplied !== undefined
+      ? x.supplied
+      : h == 4 || (h == 3 && (!from || N[i].port)) || supply(s, h).has(from);
   x.total = num(b) + num(d);
   x.double = num(b) >= 2 * num(d);
   x.dead = [];
@@ -1427,16 +1599,57 @@ function battle(s, x) {
     s.sw[1] < 50 &&
     roll(s) + s.unrest[Z(i)] >= 6
   ) {
-    rebel(s, i);
-    join(s, i, b);
+    if (!d.n) {
+      rebel(s, i);
+      join(s, i, b);
+      s.bat = null;
+      log(s, "戰前勸降成功");
+      if (x.t && x.t.mp > 0 && b.l.length) {
+        x.t.limit = num(s.b[i]);
+        push(s, x.t);
+      }
+      return;
+    }
+    let defectors = Math.ceil(d.g / 2);
+    d.g = 0;
+    b.n += defectors;
+    let ql = d.l.filter((id) => L[id].back.tag == "起義");
+    d.l = d.l.filter((id) => !ql.includes(id));
+    for (let id of ql) {
+      s.flip[id] = 1;
+      b.l.push(id);
+    }
+    cleanArmy(s, d);
+    x.total = num(b) + num(d);
+    x.double = num(b) >= 2 * num(d);
+    log(s, "戰前勸降：灰軍陣前起義轉紅 +" + defectors + " SP，中央軍繼續迎戰");
+  }
+  if (num(b) >= num(d) * 10 && ter == "plain" && !s.fort[i] && !d.u && !light(s, d)) {
+    destroy(s, d);
+    s.b[i] = b;
+    if (h >= 3 || x.t?.flag) s.f[i] = h;
+    if (h == 3 && b.n > 6) {
+      let dest = mine(s, 3).find((k) => k != i);
+      if (dest) put(s, dest, 3, b.n - 6);
+      b.n = 6;
+    }
+    if (x.card) postJapan(s, x, true);
     s.bat = null;
-    log(s, "戰前勸降成功");
+    log(s, name(i) + " · 10:1 平原輾壓全殲！");
+    capital(s);
+    if (x.t && x.t.mp > 0 && b.l.length && num(b)) {
+      x.t.limit = num(b);
+      push(s, x.t);
+    }
     return;
   }
   if (h == 1 && canAir(s, i) && ter != "forest" && light(s, d)) q.push({ k: "support", h: 1, kind: "scout" });
   if (d.s <= 2 && !x.inter && a.length && !x.t?.safe && (d.l.length || !reg(d)))
     q.push({ k: "evade", h: d.s });
-  if ((d.s == 1 && h == 3 && s.dare && num(d) >= 2) || (h == 1 && d.s == 3 && s.dare && num(b) >= 2))
+  if (
+    (d.s == 1 && h == 3 && (s.dare || x.card == 23) && num(d) >= 2) ||
+    (h == 1 && d.s == 3 && s.dare && num(b) >= 2)
+  )
     q.push({ k: "support", h: 1, kind: "dare" });
   for (let v of [b, d])
     if (v.s <= 2 && v.l.some((id) => !s.flip[id] && L[id].back.tag == "忠烈"))
@@ -1453,7 +1666,19 @@ function battle(s, x) {
 }
 function escape(s, x, j) {
   let d = s.b[x.i];
-  join(s, j, d);
+  for (let id of x.dead || []) delete s.flip[id];
+  x.dead = [];
+  if (x.dare) {
+    if (!x.freeDare) s.dare++;
+    let target = x.h == 1 ? x.b : d;
+    if (target.s == 1) target.n++;
+    s.temp.noDown = 0;
+  }
+  let ci = s.q.findIndex((q) => q.k == "cleanup");
+  if (ci >= 0) s.q.splice(0, ci + 1);
+  if (pc(s, j) && pc(s, j) != d.s && !tag(s, d, "鐵壁")) hurt(s, d, 1);
+  if (!land[x.i].includes(j) && num(d) > 6) hurt(s, d, num(d) - 6);
+  if (num(d)) join(s, j, d);
   s.b[x.i] = blank();
   s.bat = null;
   log(s, "戰前撤往" + name(j));
@@ -1526,15 +1751,33 @@ function resolve(s) {
   let winner = win ? h : v,
     loser = win ? v : h;
   politics(s, p * ([1, 2].includes(h) ? (h == 1 ? -1 : 1) : v == 1 ? 1 : -1) * Math.sign(da - db));
-  if (winner == 2 && tag(s, re, "政委") && red >= blue) politics(s, 1);
+  let redFinal = h == 2 ? da : db,
+    oppFinal = h == 2 ? db : da;
+  if (winner == 2 && tag(s, re, "政委") && redFinal >= oppFinal) politics(s, 1);
   if (total >= 20) {
     setSW(s, winner, 3, true);
     setSW(s, loser, -5, true);
   }
   if (win && al >= num(a) && s.fort[i] != 2) al = Math.max(0, num(a) - 1);
   if (!win && dl >= num(d) && s.fort[i] != 2) dl = Math.max(0, num(d) - 1);
-  x.res = { i, h, v, A, B, al, dl, win, winner, loser, mods: x.mods, dice: [x.a, x.d], total, over };
-  s.report = { ...x.res, seq: s.serial };
+  x.res = {
+    i,
+    h,
+    v,
+    A,
+    B,
+    al,
+    dl,
+    win,
+    winner,
+    loser,
+    loserBoss: boss(s, win ? d : a),
+    mods: x.mods,
+    dice: [x.a, x.d],
+    total,
+    over,
+  };
+  s.report = { ...x.res, seq: s.serial, turn: s.t };
   log(s, name(i) + " · " + side[winner] + "勝　攻損 " + al + "，守損 " + dl);
   if (A >= 16 || B >= 16)
     for (let [b, n] of [
@@ -1544,6 +1787,7 @@ function resolve(s) {
       if (b.l.length && roll(s) >= (n >= 16 ? 8 : 10)) {
         let id = b.l.find((y) => y != boss(s, b)) || b.l[0];
         b.l = b.l.filter((y) => y != id);
+        cleanArmy(s, b);
         s.back[id] = s.t + 2;
         log(s, L[id].name + "負傷，兩回合後歸隊");
       }
@@ -1581,20 +1825,30 @@ function applyLoss(s, x, g) {
     hurt(s, b, n, b.s == 1 ? g : 0);
   }
   for (let id of x.dead) {
-    for (let b of [a, d]) if (b.l.includes(id)) b.l.splice(b.l.indexOf(id), 1);
+    for (let b of [a, d])
+      if (b.l.includes(id)) {
+        b.l.splice(b.l.indexOf(id), 1);
+        cleanArmy(s, b);
+      }
     discharge(s, id, true);
     setSW(s, id[0] == "C" ? 2 : 1, 3);
   }
   let l = win ? d : a,
     w = win ? a : d,
     exits = retreat(s, x, !win);
-  if (x.sea && !win) hurt(s, l, 1);
+  if (x.sea && !win && !tag(s, l, "鐵壁")) hurt(s, l, 1);
   if (x.bad && winner == 1 && w.g) {
-    let j = land[i].find((j) => pc(s, j) == 1 && j != x.from);
+    let j =
+      land[i].find((j) => pc(s, j) == 1 && Z(j) == Z(i) && (!s.b[j].s || s.b[j].s == 1)) ||
+      land[i].find((j) => pc(s, j) == 1 && (!s.b[j].s || s.b[j].s == 1));
     if (j) {
-      put(s, j, 1, w.g, true);
-      w.g = 0;
-      if (!num(w)) destroy(s, w);
+      if (!w.n) {
+        join(s, j, w);
+        Object.assign(w, blank());
+      } else {
+        put(s, j, 1, w.g, true);
+        w.g = 0;
+      }
     } else hurt(s, w, 1, 1);
   }
   if (num(l) && exits.length > 1 && loser <= 2)
@@ -1616,9 +1870,15 @@ function settle(s, x, j) {
     l = win ? d : a,
     w = win ? a : d;
   if (num(l)) {
-    if (!j && x.dare && loser == 1) j = mine(s, 1).find((k) => k != i);
+    if (!j && x.dare && loser == 1) {
+      j = mine(s, 1).find((k) => k != i);
+      if (j) {
+        let drop = Math.floor(num(l) / 2);
+        if (drop) hurt(s, l, drop);
+      }
+    }
     if (j && (!s.b[j].s || s.b[j].s == loser)) {
-      if (pc(s, j) && pc(s, j) != loser) hurt(s, l, 1);
+      if (pc(s, j) && pc(s, j) != loser && !tag(s, l, "鐵壁")) hurt(s, l, 1);
       if (!land[i].includes(j) && num(l) > 6) hurt(s, l, num(l) - 6);
       if (num(l)) join(s, j, l);
     } else {
@@ -1644,7 +1904,7 @@ function settle(s, x, j) {
     let ids = w.l.filter(
       (id) =>
         !s.flip[id] &&
-        /升官|打贏|守勝/.test(L[id].flip_trigger) &&
+        /升官|升任|打贏|守勝/.test(L[id].flip_trigger) &&
         !["起義", "忠烈"].includes(L[id].back.tag),
     );
     if (ids.length)
@@ -1684,10 +1944,15 @@ function settle(s, x, j) {
   }
   if (x.destroyElite && winner == 2) {
     discharge(s, "K13", true);
+    let kb = h == 1 ? a : d;
+    if (kb.e) kb.e = 0;
     setSW(s, 1, -8);
-    politics(s, 2);
+    politics(s, 1);
   }
-  if (x.stop && winner == 1) setSW(s, 1, x.coast ? 8 : 0);
+  if (x.stop && winner == 1 && x.coast) {
+    setSW(s, 1, 8);
+    politics(s, -2);
+  }
   if (x.t?.id == "C34" && win && i == 11) {
     s.temp.neCut = 1;
     setSW(s, 1, -10);
@@ -1718,7 +1983,12 @@ function reactable(s, t, id) {
     return (["S27", "S28", "S29", "E24"].includes(id) && t.march.h != h) || (id == "S13" && t.inter);
   if (w == "spy") return id == "W16";
   if (!x || x.played[h]) return false;
-  if (w == "post") return id == "S15" || (id == "E24" && x.a[0] == 6);
+  if (w == "post")
+    return (
+      id == "S15" ||
+      (id == "E24" &&
+        ((x.h == 2 && x.a[0] >= (x.ambush ? 5 : 6)) || (s.b[i].s == 2 && x.d[0] >= (x.ambush ? 5 : 6))))
+    );
   if (w == "result") return id == "S17" && !!x.res;
   if (w != "pre") return false;
   return !!{
@@ -1742,7 +2012,7 @@ function reactable(s, t, id) {
     C16: !atk && (roads[edge(i, x.from)]?.includes("yangtze") || (loc(s, "W05") && Z(loc(s, "W05")) == z)),
     C17: canAir(s, i),
     C20: x.sea && [51, 74].includes(i),
-    C29: z == 3 && [x.b, s.b[i]].some((b) => b.e || b.l.includes("K13")),
+    C29: [2, 3].includes(z) && [x.b, s.b[i]].some((b) => b.e || b.l.includes("K13")),
     C30: !atk && i == 76 && [0, 2].includes(s.b[75].s),
   }[id];
 }
@@ -1806,9 +2076,11 @@ function interrupt(s, t, a) {
     return;
   }
   if (id == "S17") {
-    put(s, i, x.res.winner, 2);
-    let j = land[i].find((j) => s.b[j].s == x.res.loser);
-    if (j) hurt(s, s.b[j], 1);
+    if (x.res.winner == h) {
+      put(s, i, x.res.winner, 2);
+      let j = land[i].find((j) => s.b[j].s == x.res.loser);
+      if (j) hurt(s, s.b[j], 1);
+    }
     return;
   }
   if (id == "E24") {
@@ -1816,9 +2088,10 @@ function interrupt(s, t, a) {
     return;
   }
   if (id == "S16") {
-    let e = x.h == h ? s.b[i] : x.b;
+    let e = x.h == h ? s.b[i] : x.b,
+      eOos = e == x.b ? !x.supplied : !supply(s, e.s).has(i);
     x.dr[e.s] -= 2;
-    if (!supply(s, e.s).has(i) && num(e) > 1) hurt(s, e, 1);
+    if (eOos && num(e) > 1) hurt(s, e, 1);
     return;
   }
   x.dr[h] +=
@@ -1861,10 +2134,7 @@ function interrupt(s, t, a) {
   }
   if (id == "W15" || id == "W22") setSW(s, 1, 4);
   if (id == "W22") politics(s, -2);
-  if (id == "W35") {
-    x.redBoost = 1;
-    setSW(s, 2, 3);
-  }
+  if (id == "W35") x.redBoost = 1;
   if (id == "C17") s.air--;
   if (id == "C20") x.stop = x.coast = 1;
   if (id == "C29") {
@@ -1872,7 +2142,15 @@ function interrupt(s, t, a) {
     let b = x.h == 1 ? x.b : s.b[i];
     if (b.e == 1) b.e = -1;
   }
-  let r = { E27: [0, 0, 2], W07: [6, -2], W18: [5, 0], W20: [5, -1], W21: [4, -1, 0, 2], W25: [5, 1, 2] }[id];
+  let r = {
+    E27: [0, 0, 2],
+    W07: [6, -2],
+    W18: [5, 0],
+    W20: [5, -1],
+    W21: [4, -1, 0, 2],
+    W25: [5, 1, 2],
+    W35: [3, 0],
+  }[id];
   if (r) x.reward = { h, sw: r[0], pol: r[1], men: r[2], kill: r[3] };
 }
 function breakRail(s, i, n = 1) {
@@ -1961,7 +2239,9 @@ function event(s, id, h, a = {}) {
     pol = (n) => politics(s, blue ? -n : n),
     inf = (n) => inflation(s, n),
     opp = (n) => setSW(s, v, n),
-    mark = (j, n = 0) => occupy(s, j, h, n),
+    mark = (j, n = 0) => {
+      if (!s.b[j].s || s.b[j].s == h) occupy(s, j, h, n);
+    },
     base = own.filter((i) => N[i].base_area),
     repair = (n = 1) => {
       for (let e of Object.keys(s.cut).slice(0, n)) delete s.cut[e];
@@ -2028,9 +2308,19 @@ function event(s, id, h, a = {}) {
       break;
     }
     case "S21":
+      repair(2);
+      push(s, { k: "redeploy", h, left: 3 });
+      break;
     case "S22":
-      repair(id == "S21" ? 2 : 1);
-      push(s, { k: "redeploy", h, left: id == "S21" ? 3 : 4 });
+      if (!a.mode) {
+        let opts = [];
+        if (Object.keys(s.cut).length) opts.push(op("免費搶修 1 段鐵路", { mode: "rep" }));
+        if (redeploy(s, { h, left: 4 }).length) opts.push(op("鐵路戰略調動 4 SP", { mode: "red" }));
+        if (opts.length > 1) return choose(opts);
+        a.mode = opts[0]?.mode || "red";
+      }
+      if (a.mode == "rep") repair(1);
+      else push(s, { k: "redeploy", h, left: 4 });
       break;
     case "S23":
       if (!i) return choose(own.filter((j) => !supply(s, h).has(j)));
@@ -2044,7 +2334,7 @@ function event(s, id, h, a = {}) {
     case "S25":
     case "S26":
       if (z == null && !i) {
-        let o = zoneOpts(s, (j) => s.stance[j] != 2);
+        let o = zoneOpts(s, (j) => s.stance[j] != 2 && !(id == "S25" && s.sc == 1 && blue && s.stance[j] == 1));
         if (s.sc != 1)
           o.push(
             ...ids
@@ -2151,6 +2441,7 @@ function event(s, id, h, a = {}) {
       break;
     case "E16":
       stance(s, 7, 1);
+      delete s.perm.trespass7;
       mark(86);
       mark(89);
       add(86, 2, true);
@@ -2212,8 +2503,8 @@ function event(s, id, h, a = {}) {
       unrest(s, 1, 1);
       break;
     case "E30":
-      stance(s, 3, 2);
-      mark(48, 2);
+      unrest(s, 3, 2);
+      occupy(s, 48, 2, 2);
       s.flip.W13 = 1;
       lead("W13", 48);
       s.temp.E30 = 1;
@@ -2290,7 +2581,10 @@ function event(s, id, h, a = {}) {
     case "W01":
       s.perm.W01 = 1;
       s.air++;
-      elite(mine(s, 1)[0]);
+      {
+        let kj = mine(s, 1)[0];
+        if (kj) s.b[kj].e = 1;
+      }
       setSW(s, 1, 6);
       politics(s, -1);
       break;
@@ -2308,7 +2602,7 @@ function event(s, id, h, a = {}) {
       break;
     case "W03":
       if (blue) {
-        sw(3);
+        sw(2);
         elite(own.find((j) => s.b[j].e < 0));
       } else {
         opp(-4);
@@ -2366,6 +2660,7 @@ function event(s, id, h, a = {}) {
       if (!i) return choose([86, 90, 84, 78].filter(friendly));
       add(i, 4);
       sw(3);
+      pol(1);
       break;
     case "W19":
       s.air = Math.min(s.air + 1, airMax(s));
@@ -2409,6 +2704,7 @@ function event(s, id, h, a = {}) {
       add(76, 2);
       break;
     case "W32":
+      sw(4);
       s.temp.fast2 = 1;
       {
         let opts = s.discard
@@ -2579,7 +2875,7 @@ function event(s, id, h, a = {}) {
       move(1, { from: own.filter((j) => N[j].terrain == "plain" || N[j].rail_hub), bonus: 2 });
       break;
     case "C24":
-      s.temp.guns = 1;
+      s.perm.guns = 1;
       push(s, { k: "redeploy", h, left: 3 });
       break;
     case "C25":
@@ -2639,11 +2935,13 @@ function event(s, id, h, a = {}) {
       break;
     case "C36":
       s.temp.noRail = 1;
+      s.temp.noAttr = true;
+      delete s.fort[30];
       if (Object.keys(s.spy).length < 4) s.spy[30] = 1;
-      openGate(s, 30);
       move(2, { from: own.filter((i) => [2, 3].includes(s.b[i].a)), bonus: 2, target: 30 });
       break;
     case "C37":
+      s.temp.noSea19 = 1;
       move(2, { from: own.filter((j) => [4, 5].includes(s.b[j].a)), bonus: 2, target: 17 });
       s.temp.beiping = 2;
       break;
@@ -2660,7 +2958,7 @@ function event(s, id, h, a = {}) {
     case "C40":
       s.river = false;
       s.temp.noSea = 1;
-      s.temp.guns = 0;
+      s.perm.guns = 0;
       opp(-5);
       pol(1);
       break;
@@ -2680,11 +2978,11 @@ function event(s, id, h, a = {}) {
 const waCity = [
   0, 22, 22, 14, 22, 34, 26, 34, 34, 10, 10, 78, 70, 69, 69, 70, 84, 90, 84, 84, 82, 82, 48, 61, 61,
 ];
-function grayStrike(s, z, targets, bonus = 0, onlyBlue = false) {
+function grayStrike(s, z, targets, bonus = 0, onlyBlue = false, extra = {}) {
   let a = mine(s, 4).filter((i) => Z(i) == z && sp(s, i) > 0);
   if (!a.length) return;
   let j =
-    targets.find((j) => [1, 2].includes(s.b[j].s)) ||
+    targets.find((j) => s.b[j].s == 1 || (!onlyBlue && s.b[j].s == 2)) ||
     by(
       ids.filter((i) => Z(i) == z && (s.b[i].s == 1 || (!onlyBlue && s.b[i].s == 2))),
       (i) => -sp(s, i),
@@ -2692,7 +2990,7 @@ function grayStrike(s, z, targets, bonus = 0, onlyBlue = false) {
   if (!j) return;
   let i = by(a, (i) => sp(s, i) - distance[i][j]);
   if (!onlyBlue && sp(s, i) < sp(s, j)) return;
-  battle(s, { i: j, from: i, h: 4, b: take(s, s.b[i], 6), bonus });
+  battle(s, { i: j, from: i, h: 4, b: take(s, s.b[i], 6), bonus, ...extra });
 }
 function warlord(s, id) {
   let c = C[id],
@@ -2707,26 +3005,35 @@ function warlord(s, id) {
     v = -1;
   }
   if (v == 2) {
-    let dest = [0, 34, 82, 84, 69, 22, 69, 84, 82, 22, 1, 69, 34, 61, 34, 22, 90, 84, 82, 82, 84, 22, 69, 84][
+    let dest = [0, 34, 82, 84, 69, 22, 69, 84, 82, 22, 1, 69, 84, 61, 34, 22, 82, 69, 82, 82, 84, 22, 69, 84][
       k
     ];
     if (dest) put(s, dest, s.stance[Z(dest)] == 1 ? 1 : 4, 1, true);
     else politics(s, -Math.sign(s.pol));
     return;
   }
+  if ((k == 10 && s.t < 5) || (k == 11 && s.t < 8)) {
+    put(s, 10, s.stance[0] == 1 ? 1 : 4, 1, true);
+    return;
+  }
   if (k == 24) {
-    let n = 0;
-    for (let z = 0; z < 8; z++)
-      if (!s.stance[z] && n++ < 3)
-        put(
-          s,
-          capitals.find((i) => Z(i) == z),
-          4,
-          1,
-          true,
-        );
-    s.temp.global = 1;
-    v = 1;
+    if (v == 0) {
+      let n = 0;
+      for (let zn = 0; zn < 8; zn++)
+        if (!s.stance[zn] && n++ < 3)
+          put(
+            s,
+            capitals.find((x) => Z(x) == zn),
+            4,
+            1,
+            true,
+          );
+      return;
+    }
+    if (v == -1) {
+      s.temp.global = 1;
+      return;
+    }
   }
   if (v == 1) {
     if (k == 4) {
@@ -2780,10 +3087,6 @@ function warlord(s, id) {
       ),
     );
   }
-  if ((k == 10 && s.t < 5) || (k == 11 && s.t < 8)) {
-    put(s, 10, 4, 1, true);
-    return;
-  }
   if (v == 0) {
     if (k == 4 || k == 12 || k == 14 || k == 22 || (k == 1 && s.t >= 3)) {
       stance(s, z, -1);
@@ -2812,19 +3115,20 @@ function warlord(s, id) {
     }
     if ((k == 18 && mine(s, 2).some((j) => Z(j) == 7)) || k == 15) {
     } else put(s, i, 4, [1, 4, 5, 9, 12, 22].includes(k) ? 2 : 1, true);
+    if (k == 14) put(s, 72, 4, 1, true);
     if ([2, 13, 17].includes(k) && pc(s, i) == 4) s.fort[i] = 1;
     if (!cancel) grayStrike(s, z, [], [16, 18, 20].includes(k) ? (k == 20 ? 2 : 1) : 0);
     return;
   }
   if (cancel) return;
-  if ([6, 8, 9, 17, 21, 23].includes(k)) breakRail(s, k == 9 ? 11 : i, 2);
+  if ([1, 6, 8, 9, 13, 17, 21, 23].includes(k)) breakRail(s, k == 9 ? 11 : i, 2);
+  if (k == 9) put(s, 10, 4, 2, true);
   if (k == 19) s.temp.swCut = 1;
-  if (k == 16 || k == 11) setSW(s, 1, -[0, 1, 2][k == 11 ? 1 : 2]);
+  if (k == 16 || k == 11) setSW(s, 1, k == 11 ? -3 : -2);
   if (k == 10) {
     unrest(s, 1, 1);
     unrest(s, 6, 1);
   }
-  if (k == 3) politics(s, 1);
   grayStrike(
     s,
     z,
@@ -2838,6 +3142,7 @@ function warlord(s, id) {
     }[k] || [],
     +[1, 4, 5, 12, 14, 15].includes(k) + +!!s.temp.global,
     k != 18,
+    k == 3 ? { reward: { h: 4, pol: 1 } } : {},
   );
 }
 const jaTargets = [
@@ -2883,12 +3188,13 @@ function japan(s, id) {
   if (k == 29 || k == 30) {
     let held = ids.filter((i) => pc(s, i) == 3);
     for (let i of ids)
-      if (k == 29 ? i <= 12 && s.b[i].s == 3 : i <= 12 || held.includes(i)) {
-        if (s.b[i].s) destroy(s, s.b[i]);
-        s.f[i] = 0;
-        delete s.fort[i];
+      if (k == 29 ? i <= 12 : i <= 12 || held.includes(i)) {
+        if (s.b[i].s == 3) destroy(s, s.b[i]);
+        if (s.f[i] == 3 || (k == 29 && i <= 12 && !s.b[i].s)) s.f[i] = 0;
+        if (s.f[i] == 0 && !s.b[i].s) delete s.fort[i];
       }
     if (k == 29) {
+      s.p[0] = s.p[1] = 0;
       s.perm.soviet = 1;
       return;
     }
@@ -2923,6 +3229,7 @@ function japan(s, id) {
     return;
   }
   if (k == 10 || k == 22) {
+    if (k == 22 && pc(s, 51) != 3) return;
     if (s.ja > 0) {
       let a = Math.min(s.ja, 2),
         m = Math.min(s.air, a);
@@ -2942,6 +3249,15 @@ function japan(s, id) {
     }
     return;
   }
+  if (k == 27 && s.perm.hengyangHeld) {
+    log(s, "衡陽守勝 · 阻絕湘桂崩潰");
+    return;
+  }
+  if (s.temp.W14 && C[id].axis?.includes("②")) {
+    s.temp.W14 = 0;
+    log(s, "長江要塞封鎖 · 阻滯日軍長江推進");
+    return;
+  }
   let targets = jaTargets[k] || [],
     sweep = [14, 15, 16, 20, 24].includes(k);
   if (sweep) {
@@ -2959,13 +3275,14 @@ function japan(s, id) {
   let i = targets.find((j) => pc(s, j) != 3 && !s.temp["safe" + j]);
   if (!i && !sweep) {
     let axis = M.meta.ija_advance_axes.find((a) => a.nodes.includes(targets[0]));
-    i = axis?.nodes.slice(axis.nodes.indexOf(targets[0]) + 1).find((j) => pc(s, j) != 3);
+    let fallbackNodes = axis ? axis.nodes.slice(axis.nodes.indexOf(targets[0]) + 1) : k == 9 ? [54, 55, 56] : [];
+    i = fallbackNodes.find((j) => pc(s, j) != 3);
   }
   if (!i || (i == 41 && s.temp.stopNanjing)) return;
   let n = C[id].strength || 6;
-  if (s.temp.half) {
+  if (s.perm.half) {
     n = Math.ceil(n / 2);
-    s.temp.half = 0;
+    s.perm.half = 0;
   }
   let from = by(mine(s, 3), (j) => -distance[j][i]) || 0,
     b = blank(3, n),
@@ -2979,10 +3296,13 @@ function japan(s, id) {
   b.l = [leader];
   let planes = s.ja && C[id].text.includes("日機") && inter != "W39" ? 1 : 0;
   s.ja -= planes;
-  if (inter == "W39") setSW(s, 2, 4);
+  if (inter == "W39") {
+    s.ja = Math.max(0, s.ja - 1);
+    setSW(s, 2, 4);
+  }
   if (k == 21) {
     breakRail(s, i, 2);
-    s.round.noAir = true;
+    s.perm.noAirNext = 1;
   }
   let x = {
     h: 3,
@@ -3016,7 +3336,7 @@ function postJapan(s, x, won) {
       put(s, 86, 1, 2);
       put(s, 76, 2, 2);
     }
-    if (k == 6) s.temp.half = 1;
+    if (k == 6) s.perm.half = 1;
     if (k == 7) s.fleet = 0;
     if ([8, 9, 13, 17, 27].includes(k)) setSW(s, 1, { 13: -5, 27: -6 }[k] || -4);
     if (k == 8) breakRail(s, i);
@@ -3028,6 +3348,7 @@ function postJapan(s, x, won) {
     }
   } else {
     if (k == 2) s.temp.stopNanjing = 1;
+    if (k == 26) s.perm.hengyangHeld = 1;
     if (k == 16) {
       setSW(s, 2, 5);
       politics(s, 1);
@@ -3054,15 +3375,17 @@ function options(s, t) {
     case "play":
       return playOptions(s, h);
     case "leader":
-      return mine(s, h).flatMap((j) =>
-        s.b[j].l
-          .filter((x) => !t.done.includes(x) && (!s.b[j].a || s.b[j].l.length > 1))
+      return mine(s, h).flatMap((j) => {
+        let reach = leaderReach(s, h, j),
+          rails = new Set(railReach(s, h, j));
+        return s.b[j].l
+          .filter((x) => !t.done.includes(x))
           .flatMap((id) =>
             mine(s, h)
-              .filter((d) => d != j && (distance[j][d] <= 10 || railReach(s, h, j).includes(d)))
+              .filter((d) => d != j && (reach.has(d) || rails.has(d)))
               .map((d) => site(d, L[id].name + " 由" + name(j) + "調任", { id, from: j })),
-          ),
-      );
+          );
+      });
     case "campaign":
       return (t.from || mine(s, h))
         .filter(
@@ -3209,13 +3532,18 @@ function choice(s, t, a) {
       if (a.fix) {
         s.b[a.i].e = 1;
         let n = a.tax;
-        if (h == 1)
-          for (let j of a.blue)
-            if (n && s.b[j].n) {
+        if (n) {
+          let fromPool = Math.min(t.pool, n);
+          t.pool -= fromPool;
+          n -= fromPool;
+          for (let j of a.fixed || [])
+            if (n && num(s.b[j]) > 0) {
               hurt(s, s.b[j], 1);
               n--;
             }
-        if (t.pool > n) put(s, a.i, h, t.pool - n);
+        }
+        let extra = t.pool + (a.remAid || 0);
+        if (extra > 0) put(s, a.i, h, extra);
       } else put(s, a.i, h, a.add);
       break;
     case "return":
@@ -3266,7 +3594,6 @@ function choice(s, t, a) {
           });
         else unrest(s, z, ["WA06", "WA12"].includes(id) ? 2 : 1);
         if (id == "WA07") s.temp.blue2 = 1;
-        if (id == "WA17") s.temp.noIntercept = 1;
       } else {
         if (a.discard) spend(s, 1, a.discard);
         else setSW(s, 1, id == "WA24" ? -3 : -2);
@@ -3300,14 +3627,18 @@ function perform(s, t, a) {
       doPlay(s, h, a);
       break;
     case "leader": {
-      let b = s.b[a.from];
-      if (b.a && boss(s, b) == a.id)
-        setSW(
-          s,
-          h,
-          -Math.ceil((+face(s, a.id).P || 0) / (s.report?.loser == h && s.report.total >= 20 ? 2 : 1)),
-        );
+      let b = s.b[a.from],
+        wasBoss = b.a && (boss(s, b) == a.id || t.bosses?.[a.from] == a.id);
+      if (wasBoss) {
+        let half =
+          s.report?.turn == s.t &&
+          s.report.loser == h &&
+          s.report.total >= 20 &&
+          s.report.loserBoss == a.id;
+        setSW(s, h, -Math.ceil((+face(s, a.id).P || 0) / (half ? 2 : 1)));
+      }
       place(s, a.id, a.i);
+      cleanArmy(s, b);
       t.done.push(a.id);
       push(s, t);
       break;
@@ -3345,7 +3676,8 @@ function perform(s, t, a) {
       if (t.kind == "dare") {
         let b = x.h == 1 ? x.b : s.b[x.i];
         hurt(s, b, 1);
-        s.dare--;
+        if (x.card == 23 && x.h == 3) x.freeDare = 1;
+        else s.dare--;
         x.dare = x.stop = s.temp.noDown = 1;
         x.dr[1] += 3;
         x.planes = 0;
@@ -3362,12 +3694,14 @@ function perform(s, t, a) {
       break;
     case "evade": {
       let b = s.b[x.i],
+        isCav = !b.a && num(b) <= 3 && b.l.length && rank(s, b).P == "騎",
         d =
           roll(s) +
           rank(s, b).D +
           (light(s, b) ? 2 : 0) +
-          +(h == 2 && ["forest", "mountain", "rural"].includes(N[x.i].terrain));
-      if (((!reg(b) || b.l.includes("W24")) && !x.scout && !light(s, x.b)) || (b.l.length && d >= 10))
+          +(h == 2 && ["forest", "mountain", "rural"].includes(N[x.i].terrain)) -
+          (tag(s, x.b, "穿插") ? 1 : 0);
+      if (((!reg(b) || isCav) && !x.scout && !light(s, x.b)) || (b.l.length && d >= 10))
         escape(s, x, a.j);
       else log(s, "撤退失敗 · 迎戰");
       break;

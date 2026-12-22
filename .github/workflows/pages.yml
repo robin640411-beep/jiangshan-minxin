@@ -30,6 +30,7 @@ jobs:
         run: |
           node qa/check.mjs
           node qa/watch.mjs
+          node qa/rules_audit_regression.mjs
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
