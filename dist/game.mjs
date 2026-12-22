@@ -275,7 +275,7 @@ function lobby() {
       .map((h) =>
         btn(
           "mode" + h,
-          h === 3 ? "AI 觀戰" : h ? dot(h) + "執掌" + side[h] : icon("user") + "同機雙人",
+          h === 3 ? "電腦觀戰" : h ? dot(h) + "執掌" + side[h] : icon("user") + "同機雙人",
           mode == h ? "sel" : "",
         ),
       )
@@ -284,9 +284,9 @@ function lobby() {
     btn("start", mode === 3 ? "開始觀戰" : "開始戰役", "primary") +
     '</div><div class="foot">' +
     (mode === 3
-      ? "雙方由深思型 AI 指揮，按「下一步」逐點觀戰"
+      ? "雙方由深思型電腦指揮，按「下一步」逐點觀戰"
       : mode
-        ? "單人對戰　·　" + side[3 - mode] + "由深思型 AI 指揮"
+        ? "單人對戰　·　" + side[3 - mode] + "由深思型電腦指揮"
         : "雙人對戰　·　換手時隱藏手牌") +
     "　·　自動儲存進度</div></div></section>";
 }
@@ -299,13 +299,13 @@ const intro = [
 function guide() {
   modal(
     "指揮官指南",
-    "<p>先選劇本，再選擇國府、中共、同機雙人或 AI 觀戰。觀戰時按「下一步」推進一次決策或最多 1 MP，點說明欄查看牌面與本步結果。遊戲自動記錄每一步，隨時可以離開。</p><p>兵力圖層顯示主官或部隊算子，圓形數字是全格兵力。疊邊代表還有其他將領，金色旗帶代表兵團。點算子展開全體將領，金框標出主官。兩指或滾輪可放大。全圖縮小時點一格可直接放大。手機點下方「操作」或「手牌」可展開，再點一次或碰觸地圖即可收起。選牌後會切至操作。右上角的四角圖示可隱藏工具列，再點即可返回。原圖可查看印刷版，兩側印刷表格僅供參照，實際數值以遊戲面板為準。</p>" +
+    "<p>先選劇本，再選擇國府、中共、同機雙人或電腦觀戰。觀戰時按「下一步」推進一次決策或最多 1 移動力，點說明欄查看牌面與本步結果。遊戲自動記錄每一步，隨時可以離開。</p><p>兵力圖層顯示主官或部隊算子，圓形數字是全格兵力。疊邊代表還有其他將領，金色旗帶代表兵團。點算子展開全體將領，金框標出主官。兩指或滾輪可放大。全圖縮小時點一格可直接放大。手機點下方「操作」或「手牌」可展開，再點一次或碰觸地圖即可收起。選牌後會切至操作。右上角的四角圖示可隱藏工具列，再點即可返回。原圖可查看印刷版，兩側印刷表格僅供參照，實際數值以遊戲面板為準。</p>" +
       [
-        "首回合可免費調動 4 SP。先點出發地，再點目的地，或選「完成調動」直接發牌。艦隊也可以維持原駐地。",
-        "點下方手牌，選擇事件或行動。行動點（OC）至少等於主官星級才能啟動。使用敵方牌的行動點不會觸發敵方事件。",
-        "點金色標示的地點行軍。遇敵會停下交戰。行軍中可花移動力（MP）修築工事、破軌，或留 1 SP 駐守插旗（共軍政委於農村／山林可免留兵紮根插旗）。",
+        "首回合可免費調動 4 兵力。先點出發地，再點目的地，或選「完成調動」直接發牌。艦隊也可以維持原駐地。",
+        "點下方手牌，選擇事件或行動。行動點至少等於主官星級才能啟動。使用敵方牌的行動點不會觸發敵方事件。",
+        "點金色標示的地點行軍。遇敵會停下交戰。行軍中可花移動力修築工事、破軌，或留 1 兵駐守插旗（共軍政委於農村／山林可免留兵紮根插旗）。",
         "戰鬥前可攔截、撤退或派出支援。雙色骰總和加修正查表決定傷亡，色骰另決定政治局勢。",
-        "回合末自動處理控制、意志（SW）、損耗與勝負。點上方戰略數值查看各省控制與勝利目標。",
+        "回合末自動處理控制、戰略意志、損耗與勝負。點上方戰略數值查看各省控制與勝利目標。",
       ]
         .map(
           (x, i) =>
@@ -414,7 +414,7 @@ function saves() {
               " · 第 " +
               a.t +
               " 回合 · " +
-              (a.end ? "已結束" : a.mode === 3 ? "AI 觀戰" : a.mode ? "玩家執掌" + side[a.mode] : "雙人")
+              (a.end ? "已結束" : a.mode === 3 ? "電腦觀戰" : a.mode ? "玩家執掌" + side[a.mode] : "雙人")
             : "空白") +
           '</p><div class="options">' +
           (a ? btn("load" + i, "讀取") : "") +
@@ -1156,7 +1156,7 @@ function controls() {
           .map((k) =>
             k == "event"
               ? btn("act:" + a.find((x) => x.act == "event").index, "發動事件", "sel")
-              : btn("group:" + k, c.oc + " OC　" + acts[k]),
+              : btn("group:" + k, c.oc + " 行動點　" + acts[k]),
           )
           .join("") +
         "</div>";
@@ -1182,7 +1182,7 @@ function controls() {
       (t.path || []).map(name).join(" — ") +
       " · " +
       (t.limit || sp(s, t.i)) +
-      " SP　點選金色地點行軍。</p>";
+      " 兵力　點選金色地點行軍。</p>";
   if (t.kind == "intel")
     text += '<div class="options">' + t.list.map((id) => btn("show:" + id, C[id].title)).join("") + "</div>";
   if (t.k == "react" && t.id) text += btn("show:" + t.id, "查看 " + C[t.id].title);
@@ -1213,7 +1213,7 @@ function controls() {
     return (
       text +
       '<div class="list">' +
-      seen.map((i) => btn("node:" + i, name(i) + "　" + sp(s, i) + " SP")).join("") +
+      seen.map((i) => btn("node:" + i, name(i) + "　" + sp(s, i) + " 兵力")).join("") +
       "</div>" +
       sel
     );
@@ -1229,11 +1229,11 @@ function watchHeader(e) {
   return e
     ? dot(e.h) +
         side[e.h] +
-        " AI　" +
+        " 電腦　" +
         (e.card
           ? (e.owner !== e.h ? "回應" + side[e.owner] + " " : "") + e.card + " " + C[e.card].title
           : "第 " + e.turn + " 回合 · 第 " + e.round + " 輪")
-    : "AI 觀戰 · 雙方就位";
+    : "電腦觀戰 · 雙方就位";
 }
 function watchHistory() {
   return (
@@ -1259,7 +1259,7 @@ function watchHistory() {
 function watchPrompt() {
   if (s.end) return (s.end.w ? side[s.end.w] + "勝利" : "和局") + " · " + s.end.reason;
   if (s.watch?.pending) return "繼續支付移動力，付清後結算";
-  return side[turn()] + " AI · " + promptText(s);
+  return side[turn()] + " 電腦 · " + promptText(s);
 }
 function watchMiniCard(id, badge = "") {
   const c = C[id],
@@ -1353,7 +1353,7 @@ function renderWatchBar() {
   const e = s.watch?.entries[0],
     compact = mobile.matches,
     showCards = drawer === "cards";
-  const title = e ? watchHeader(e) : "AI 觀戰 · 按下一步開始";
+  const title = e ? watchHeader(e) : "電腦觀戰 · 按下一步開始";
   const summary = e
     ? (e.use && !e.mp && !e.use.endsWith("後續行動") ? e.use + " · " : "") + e.action
     : watchPrompt();
@@ -1361,7 +1361,7 @@ function renderWatchBar() {
     (e?.auto && C[e.auto] ? "翻開 " + e.auto + " " + C[e.auto].title + (e.battle ? " · " + e.battle : "") : "") ||
     e?.mp ||
     e?.battle ||
-    (s.end ? watchPrompt() : e ? "接著　" + watchPrompt() : "雙方使用深思型 AI");
+    (s.end ? watchPrompt() : e ? "接著　" + watchPrompt() : "雙方使用深思型電腦");
   const trigger = compact ? "button" : "div";
   const playedThumb =
     !compact && e?.card && C[e.card]
@@ -1444,10 +1444,10 @@ function renderWatchBar() {
 function watchExplanation() {
   const e = s.watch?.entries[0];
   const title =
-    '<div class="banner between"><strong>AI 觀戰</strong><span>第 ' + (e?.step || 0) + " 步</span></div>";
+    '<div class="banner between"><strong>電腦觀戰</strong><span>第 ' + (e?.step || 0) + " 步</span></div>";
   let body = '<div class="sideinner watch-text" aria-live="polite">';
   if (e) {
-    body += "<small>第 " + e.turn + " 回合 · 第 " + e.round + " 輪　" + side[e.h] + " AI</small>";
+    body += "<small>第 " + e.turn + " 回合 · 第 " + e.round + " 輪　" + side[e.h] + " 電腦</small>";
     if (e.card)
       body += btn(
         "show:" + e.card,
@@ -1470,7 +1470,7 @@ function watchExplanation() {
       body += '<div class="watch-effects">' + e.effects.map((v) => "<p>" + v + "</p>").join("") + "</div>";
   } else
     body +=
-      "<h3>國府對中共</h3><p>按「下一步」讓 AI 執行一個完整行動。可隨時查看雙方手牌與剛打出的手牌，點任一牌面可放大檢視原牌。</p>";
+      "<h3>國府對中共</h3><p>按「下一步」讓電腦執行一個完整行動。可隨時查看雙方手牌與剛打出的手牌，點任一牌面可放大檢視原牌。</p>";
   body += '<p class="watch-upcoming">' + (s.end ? "終局" : "接著") + "　" + watchPrompt() + "</p>";
   body += "<h3>雙方手牌與剛打出的牌</h3>" + watchHandsPanel();
   if (chosen) body += detail(chosen);
@@ -1552,7 +1552,7 @@ function render() {
     '<div class="banner"><div class="between"><b>' +
     lab(h) +
     "</b><small>" +
-    (human() ? "玩家指揮" : s.end ? "" : "深思 AI") +
+    (human() ? "玩家指揮" : s.end ? "" : "深思電腦") +
     "</small></div><h3>" +
     promptText(s) +
     '</h3></div><div class="sideinner">' +
@@ -1726,7 +1726,7 @@ function report(resumeAfter = false) {
     '<img class="clash-avatar" alt="" src="' +
     u.art +
     '">' +
-    (u.loss > 0 ? '<div class="clash-dmg" aria-label="傷亡 ' + u.loss + ' SP">−' + u.loss + "</div>" : "") +
+    (u.loss > 0 ? '<div class="clash-dmg" aria-label="傷亡 ' + u.loss + ' 兵力">−' + u.loss + "</div>" : "") +
     '<div class="clash-win-badge">勝</div>' +
     "</div>" +
     '<div class="clash-name">' +
@@ -1735,7 +1735,7 @@ function report(resumeAfter = false) {
     "</div>" +
     '<div class="clash-sp">兵力 <b>' +
     u.sp +
-    " SP</b></div>" +
+    " 兵</b></div>" +
     "</div>";
 
   const diceBox = (u) =>
@@ -1765,7 +1765,7 @@ function report(resumeAfter = false) {
         "</b></span></div>"
       : '<div class="clash-dice-row"><span class="die-eq">10:1 直接輾壓（免擲骰）</span></div>') +
     '<div class="clash-loss-line">傷亡：' +
-    (u.loss > 0 ? '<strong class="loss-num">−' + u.loss + " SP</strong>" : "<span>無傷亡（0 SP）</span>") +
+    (u.loss > 0 ? '<strong class="loss-num">−' + u.loss + " 兵</strong>" : "<span>無傷亡（0 兵）</span>") +
     "</div></div>";
 
   modal(
@@ -1773,7 +1773,7 @@ function report(resumeAfter = false) {
     '<div class="clash-stage stage-faceoff" id="clashStage">' +
       '<div class="clash-arena">' +
       fighterCard(sides[0]) +
-      '<div class="clash-mid"><div class="clash-vs">VS</div><div class="clash-spark"></div></div>' +
+      '<div class="clash-mid"><div class="clash-vs">對決</div><div class="clash-spark"></div></div>' +
       fighterCard(sides[1]) +
       "</div>" +
       '<div class="clash-meta">' +
@@ -1781,12 +1781,12 @@ function report(resumeAfter = false) {
       scaleText +
       "</strong><span>總參戰兵力 " +
       r.total +
-      " SP</span></div>" +
+      " 兵</span></div>" +
       '<div class="clash-drm-bar">' +
-      "<span>進攻方 DRM <b>" +
+      "<span>進攻方修正 <b>" +
       fmtDrm(sides[0].drm) +
       "</b></span>" +
-      "<span>防禦方 DRM <b>" +
+      "<span>防禦方修正 <b>" +
       fmtDrm(sides[1].drm) +
       "</b></span>" +
       "</div></div>" +
@@ -1801,9 +1801,9 @@ function report(resumeAfter = false) {
       side[r.winner] +
       "獲勝</strong>　｜　攻損 " +
       r.al +
-      " SP · 守損 " +
+      " 兵 · 守損 " +
       r.dl +
-      " SP</div>" +
+      " 兵</div>" +
       (r.casualties?.length
         ? '<div class="clash-casualties">' +
           r.casualties
@@ -1861,12 +1861,12 @@ function stats() {
             "<h3>" +
             val[h] +
             " " +
-            ["", "分", "VP", "折合省"][sc] +
+            ["", "分", "勝利分", "折合省"][sc] +
             "</h3>" +
             p[h] +
             " 省 · " +
             s.sw[h] +
-            " SW<br>首都 " +
+            " 意志<br>首都 " +
             name(s.cap[h]) +
             "</div>",
         )
@@ -1898,7 +1898,7 @@ function stats() {
           p.control_threshold +
           " 格　" +
           p.sw_value +
-          " SW<br><small>" +
+          " 意志<br><small>" +
           [1, 2, 3].map((h) => side[h] + " " + p.nodes.filter((i) => pc(s, i) == h).length).join("　") +
           "</small></div>",
       ).join("") +
@@ -2021,7 +2021,7 @@ function doAction(a) {
   modal(
     a.label,
     (id && C[id] ? "<strong>" + id + "　" + C[id].title + "</strong><p>" + (C[id].text || "") + "</p>" : "") +
-      (a.en ? "<p>目標 " + name(a.j) + " 駐軍 " + sp(s, a.j) + " SP。移入後將開戰。</p>" : "") +
+      (a.en ? "<p>目標 " + name(a.j) + " 駐軍 " + sp(s, a.j) + " 兵力。移入後將開戰。</p>" : "") +
       (f
         ? '<div class="note">攻方修正 ' +
           f.am +

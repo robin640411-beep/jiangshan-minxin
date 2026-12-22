@@ -31,15 +31,15 @@ for (const sc of [1, 2, 3]) {
       }
       if (a.act === "go") {
         counts.go++;
-        assert.match(e.action, /啟動 .+SP/);
-        assert.match(e.use, /OC/);
+        assert.match(e.action, /啟動 .+兵力/);
+        assert.match(e.use, /行動點/);
       }
     }
     if (t.k === "march" && !a.skip) {
       counts.mp++;
       costs.add(a.c);
-      assert.ok(e.mp.includes("本步 −" + a.c + " MP"));
-      assert.ok(e.mp.includes("餘 " + t.mp + " MP"));
+      assert.ok(e.mp.includes("本步 −" + a.c + " 移動力"));
+      assert.ok(e.mp.includes("餘 " + t.mp + " 移動力"));
       if (!resumed) {
         const snap = E.loadGame(E.saveGame(s));
         assert.ok(verifyWatch(snap));

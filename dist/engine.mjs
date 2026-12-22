@@ -61,7 +61,7 @@ export const distance = N.map((_, i) => {
 });
 export function log(s, t) {
   if (!s.sim) {
-    s.log.unshift("T" + s.t + " · " + s.r + "　" + t);
+    s.log.unshift("第" + s.t + "回 · " + s.r + "輪　" + t);
     s.log.length = Math.min(s.log.length, 500);
   }
 }
@@ -524,7 +524,7 @@ function spend(s, h, id, event = false) {
   else if (event && c.remove_after_event) s.removed.push(id);
   else s.discard.push(id);
   s.last = id;
-  log(s, side[h] + (event ? "觸發 " : "使用 ") + id + " " + c.title + (event ? "" : "（" + c.oc + " OC）"));
+  log(s, side[h] + (event ? "觸發 " : "使用 ") + id + " " + c.title + (event ? "" : "（" + c.oc + " 行動點）"));
 }
 const usable = (s, h) => s.hand[h].filter((x) => !forced(s, x)),
   major = (x) => C[x].category == "major_campaign";
@@ -607,7 +607,7 @@ function reinforce(s) {
     let sup = supply(s, h),
       targets = mine(s, h).filter((i) => sup.has(i));
     if (!targets.length) continue;
-    let opts = targets.map((i) => site(i, "增援 +" + (pool[h] + aid[h]) + " SP", { add: pool[h] + aid[h] }));
+    let opts = targets.map((i) => site(i, "增援 +" + (pool[h] + aid[h]) + " 兵力", { add: pool[h] + aid[h] }));
     let fixedList = h == 1 ? blue : ccpFixed;
     for (let i of targets)
       if (s.b[i].e < 0 && (aid[h] || pool[h] >= 2 || fixedList.length >= 2))
@@ -620,9 +620,9 @@ function reinforce(s) {
           }),
         );
     if (opts.length > targets.length || pool[h] + aid[h])
-      push(s, ask(h, "增援配置 · 外援 " + aid[h] + " SP", opts, { kind: "aid", pool: pool[h] }));
+      push(s, ask(h, "增援配置 · 外援 " + aid[h] + " 兵力", opts, { kind: "aid", pool: pool[h] }));
   }
-  log(s, "固定增援完成 · 國府大城 " + count + " SP，共軍省控與土改 " + pool[2] + " SP");
+  log(s, "固定增援完成 · 國府大城 " + count + " 兵力，共軍省控與土改 " + pool[2] + " 兵力");
 }
 function arrive(s) {
   let q = [];
@@ -888,7 +888,7 @@ function close(s) {
       }
       if (n) {
         hurt(s, b, n);
-        log(s, name(i) + "損耗 " + n + " SP");
+        log(s, name(i) + "損耗 " + n + " 兵力");
       }
     }
   }
@@ -1036,7 +1036,7 @@ function redeploy(s, t) {
     for (let j of new Set(targets)) {
       let cap = s.b[j].a ? Math.max(0, size(s, h) - num(s.b[j])) : left;
       for (let n = 1; n <= Math.min(reg(b), left, cap); n++)
-        a.push(site(i, "調往" + name(j) + "　" + n + " SP", { j, n }));
+        a.push(site(i, "調往" + name(j) + "　" + n + " 兵力", { j, n }));
     }
   }
   return a;
@@ -1101,7 +1101,7 @@ function playOptions(s, h) {
         if (b.l.length && threshold(s, b) <= n) a.push(site(i, "啟動 " + L[boss(s, b)].name, { act: "go" }));
         if (!b.l.length && !b.a)
           for (let m = 1; m <= Math.min(n, num(b), 3); m++)
-            a.push(site(i, "散兵 " + m + " SP", { act: "go", m }));
+            a.push(site(i, "散兵 " + m + " 兵力", { act: "go", m }));
         if (n >= 2 && hasRoom && !b.a && b.l.length && !light(s, b) && reg(b) >= 5 && locs.has(i))
           a.push(site(i, "組建兵團", { act: "build" }));
       }
@@ -1165,7 +1165,7 @@ function doPlay(s, h, a) {
       return h == 1
         ? push(
             s,
-            ask(h, "是否支付銀彈？", [op("支付 2 SW · 檢定 +2", { gold: 1 }), op("直接檢定")], {
+            ask(h, "是否支付銀彈？", [op("支付 2 意志 · 檢定 +2", { gold: 1 }), op("直接檢定")], {
               kind: "dip",
               z,
             }),
@@ -1272,7 +1272,7 @@ function moves(s, t) {
         if (t.path.includes(j) && !en) return;
       }
       a.push(
-        site(j, (en && k == "step" ? "進攻" : label) + "　" + c + " MP", {
+        site(j, (en && k == "step" ? "進攻" : label) + "　" + c + " 移動力", {
           j,
           c,
           cmd: k,
@@ -1328,12 +1328,12 @@ function moves(s, t) {
   if (s.f[i] != h) {
     if (commissarRoot) add(i, 1, "flag", "政委紮根插旗", { commissar: 1 });
     else if (!u && locs.has(i) && !s.temp["lost" + h] && (b.a || b.l.length) && n >= 2 && reg(b) >= 2)
-      add(i, 1, "flag", "留兵插旗（留 1 SP）", { garrison: 1 });
+      add(i, 1, "flag", "留兵插旗（留 1 兵）", { garrison: 1 });
   }
   if (h == 2 && b.u && reg(b) && N[i].base_area) add(i, 2, "train", "整編游擊");
   if (has && t.path.length < 16 && mp > 0 && !t.adjusted) {
     for (let m = 1; m <= Math.min(num(b), b.a ? size(s, h) : light(s, b) ? 3 : 6); m++)
-      if (m != n) add(i, 0, m < n ? "drop" : "pick", "帶領 " + m + " SP · 留 " + (num(b) - m), { amount: m });
+      if (m != n) add(i, 0, m < n ? "drop" : "pick", "帶領 " + m + " 兵力 · 留 " + (num(b) - m), { amount: m });
   }
   if (h == 1 && s.river && N[i].yangtze_port)
     for (let j of ids) if (N[j].yangtze_port && pc(s, j) == h) add(j, 2, "step", "河運", { carry: 3 });
@@ -1654,7 +1654,7 @@ function battle(s, x) {
     cleanArmy(s, d);
     x.total = num(b) + num(d);
     x.double = num(b) >= 2 * num(d);
-    log(s, "戰前勸降：灰軍陣前起義轉紅 +" + defectors + " SP，中央軍繼續迎戰");
+    log(s, "戰前勸降：灰軍陣前起義轉紅 +" + defectors + " 兵力，中央軍繼續迎戰");
   }
   if (num(b) >= num(d) * 10 && ter == "plain" && !s.fort[i] && !d.u && !light(s, d)) {
     let attSp = num(b),
@@ -2034,7 +2034,7 @@ function settle(s, x, j) {
         s,
         ask(
           winner,
-          "是否升任並獲得 2 SW？",
+          "是否升任並獲得 2 意志？",
           [...ids.map((id) => op(L[id].name + " · " + L[id].back.AD, { id })), skip()],
           { kind: "promote" },
         ),
@@ -2438,7 +2438,7 @@ function event(s, id, h, a = {}) {
       if (!a.mode) {
         let opts = [];
         if (Object.keys(s.cut).length) opts.push(op("免費搶修 1 段鐵路", { mode: "rep" }));
-        if (redeploy(s, { h, left: 4 }).length) opts.push(op("鐵路戰略調動 4 SP", { mode: "red" }));
+        if (redeploy(s, { h, left: 4 }).length) opts.push(op("鐵路戰略調動 4 兵力", { mode: "red" }));
         if (opts.length > 1) return choose(opts);
         a.mode = opts[0]?.mode || "red";
       }
@@ -3214,7 +3214,7 @@ function warlord(s, id) {
         1,
         c.title,
         [
-          op("撥餉 · " + (k == 24 ? 3 : 2) + " SW", { pay: 1 }),
+          op("撥餉 · " + (k == 24 ? 3 : 2) + " 意志", { pay: 1 }),
           ...(k == 6
             ? []
             : usable(s, 1)
@@ -3382,7 +3382,7 @@ function ijaDeploy(s, port, spCount, drawCount, forceArmy, opts = {}) {
       (b.l.length > 1 ? " 等" + b.l.length + "將" : "") +
       " · " +
       b.n +
-      " SP）強襲登陸" +
+      " 兵力）強襲登陸" +
       name(port);
     log(s, summary);
     battle(s, {
@@ -3409,8 +3409,8 @@ function ijaDeploy(s, port, spCount, drawCount, forceArmy, opts = {}) {
       name(port) +
       " +" +
       spCount +
-      " SP" +
-      (cur.a ? "（第 " + cur.a + " 方面軍 · " + bossName + "，共 " + cur.n + " SP）" : "（" + bossName + "）");
+      " 兵力" +
+      (cur.a ? "（第 " + cur.a + " 方面軍 · " + bossName + "，共 " + cur.n + " 兵力）" : "（" + bossName + "）");
     log(s, summary);
     if (opts.card) postJapan(s, { card: opts.card, i: port }, true);
     capital(s);
@@ -3498,7 +3498,7 @@ function ijaExecuteMove(s, { id, k, u, v, axisId, planes = 0, bonus = 0, silentR
     name(v) +
     "（" +
     moving.n +
-    " SP）";
+    " 兵力）";
   log(s, msg);
   if (!s.b[v].s || s.b[v].s == 3) {
     mergeIja(s, v, moving);
@@ -3630,7 +3630,7 @@ function japan(s, id) {
     setSW(s, 1, -4);
     let j = mine(s, 3)[0];
     if (j) hurt(s, s.b[j], 2);
-    setAiReveal(s, id, { at: j || 34, summary: "遭《花園口決堤*》阻斷，日軍滯留受損 −2 SP" });
+    setAiReveal(s, id, { at: j || 34, summary: "遭《花園口決堤*》阻斷，日軍滯留受損 −2 兵力" });
     return;
   }
   // 1. J30 Unconditional Surrender (includes Soviet August Storm in NE)
@@ -3689,7 +3689,7 @@ function japan(s, id) {
         }
       }
       s.perm.J28 = s.flip.J16 = 1;
-      let msg = "太平洋戰局吃緊 · 日軍各線抽調 4 SP 回防本土，關東軍梅津翻［空殼］面";
+      let msg = "太平洋戰局吃緊 · 日軍各線抽調 4 兵力回防本土，關東軍梅津翻［空殼］面";
       log(s, msg);
       setAiReveal(s, id, { at: 10, summary: msg });
       return;
@@ -3776,7 +3776,7 @@ function japan(s, id) {
       let leave = sp(s, from) >= 5 && (N[from].terrain == "city" || N[from].rail_hub || N[from].port) ? 1 : 0;
       let moving = take(s, s.b[from], sp(s, from) - leave);
       let sup = supply(s, 3).has(from);
-      let msg = "日軍由" + name(from) + "出動 " + moving.n + " SP 掃蕩" + name(target);
+      let msg = "日軍由" + name(from) + "出動 " + moving.n + " 兵力掃蕩" + name(target);
       setAiReveal(s, id, { at: target, from, army: moving.a, leaders: [...moving.l], summary: msg });
       push(s, { k: "ijaPush", id, skipAxis: 0 });
       if (!sp(s, target)) {
@@ -3910,7 +3910,7 @@ function options(s, t) {
           .filter((id) => !s.flip[id] && L[id].back.tag == "忠烈")
           .map((id) => op("忠烈 · " + L[id].name + " 戰後殉國", { id }));
       }
-      if (t.kind == "dare") return [op("敢死隊 · 犧牲 1 SP，戰鬥 +3")];
+      if (t.kind == "dare") return [op("敢死隊 · 犧牲 1 兵力，戰鬥 +3")];
       if (canAir(s, x.i)) return [op(t.kind == "scout" ? "空偵 · 壓制自動撤退" : "空中支援 · 消耗 1 架次")];
       return [];
     case "evade":
@@ -4310,10 +4310,10 @@ export function promptText(s) {
         {
           fleet: "調整艦隊駐港",
           cup: "將領抽取杯盲抽 · 餘 " + t.left + " 名（先選地點）",
-          redeploy: "免費戰略調動 · 餘 " + t.left + " SP",
+          redeploy: "免費戰略調動 · 餘 " + t.left + " 兵力",
           bid: "宣告大戰役搶先手",
           play: "選擇手牌",
-          march: name(t.i) + " · 餘 " + t.mp + " MP",
+          march: name(t.i) + " · 餘 " + t.mp + " 移動力",
           flags: "政治插旗 · 餘 " + t.left + " 枚",
           campaign: "選擇部隊 · 餘 " + t.left + " 次",
           leader: "調遣將領",

@@ -16,7 +16,7 @@ import {
 
 function unit(s, t, a) {
   const g = boss(s, s.b[t.i]);
-  return (g ? L[g].name : "無將領部隊") + " " + marchStrength(s, t, a) + " SP";
+  return (g ? L[g].name : "無將領部隊") + " " + marchStrength(s, t, a) + " 兵力";
 }
 function changes(s, before) {
   const result = [];
@@ -34,7 +34,7 @@ function changes(s, before) {
       prev = before.troops[i - 1],
       n = sp(s, i);
     if (prev[0] !== b.s || prev[1] !== n) {
-      const show = (h, num) => (num ? side[h] + " " + num + " SP" : "空城");
+      const show = (h, num) => (num ? side[h] + " " + num + " 兵力" : "空城");
       result.push(name(i) + "　" + show(...prev) + " → " + show(b.s, n));
     }
   }
@@ -48,7 +48,7 @@ function heading(s, t, a, w) {
     source = w.source;
   if (t.k === "play") {
     card = a.id;
-    use = a.act === "event" ? "發動事件" : a.act === "discard" ? "棄牌" : "使用 " + C[card].oc + " OC";
+    use = a.act === "event" ? "發動事件" : a.act === "discard" ? "棄牌" : "使用 " + C[card].oc + " 行動點";
     action = a.act === "event" ? C[card].text : a.act === "discard" ? "未執行事件或行動" : a.label;
     w.source = { card, use, h: t.h };
   } else if (t.k === "react" && !a.skip) {
@@ -76,7 +76,7 @@ function heading(s, t, a, w) {
     if (t.k === "react" || t.k === "support" || t.k === "choice") action = promptText(s) + " · " + a.label;
     if (t.k === "campaign" && !a.skip)
       action = name(a.i) + " · 啟動部隊" + (a.target ? "，目標 " + name(a.target) : "");
-    if (t.k === "march" && a.skip) action = name(t.i) + " · 結束行軍，放棄 " + t.mp + " MP";
+    if (t.k === "march" && a.skip) action = name(t.i) + " · 結束行軍，放棄 " + t.mp + " 移動力";
   }
   return {
     turn: s.t,
@@ -105,10 +105,10 @@ export function watchStep(s, index) {
       .split(" · ")
       .slice(1)
       .join(" · ")
-      .replace(/\s+[\d.]+ MP$/, "");
+      .replace(/\s+[\d.]+ 移動力$/, "");
     const route = name(t.i) + (t.i !== a.j ? " → " + name(a.j) : "");
     entry.action = (a.cmd === "step" ? unit(s, t, a) + " · " : "") + route + " · " + label;
-    entry.mp = "本步 −" + a.c + " MP　餘 " + (t.mp - a.c) + " MP";
+    entry.mp = "本步 −" + a.c + " 移動力　餘 " + (t.mp - a.c) + " 移動力";
     entry.from = t.i;
     w.pending = null;
   }
@@ -134,11 +134,11 @@ export function watchStep(s, index) {
         name(a.i) +
         " · " +
         initial +
-        (m ? " · " + m.mp + " MP" : "") +
+        (m ? " · " + m.mp + " 移動力" : "") +
         (a.target ? " · 目標 " + name(a.target) : "");
     }
     if (t.window === "move" && mp !== undefined && t.march.mp !== mp)
-      entry.effects.push("行軍額度 " + mp + " → " + t.march.mp + " MP");
+      entry.effects.push("行軍額度 " + mp + " → " + t.march.mp + " 移動力");
     if (s.report?.seq !== report) {
       const r = s.report;
       entry.battle = name(r.i) + " · " + side[r.winner] + "勝，攻損 " + r.al + "，守損 " + r.dl;
@@ -152,7 +152,7 @@ export function watchStep(s, index) {
     const lines = s.log
       .slice(0, n)
       .reverse()
-      .map((l) => l.replace(/^T\d+ · \d+　/, ""));
+      .map((l) => l.replace(/^第\d+回 · \d+輪　/, ""));
     if (t.kind === "intercept" && !a.skip && !lines.includes("攔截成功")) entry.effects.push("攔截失敗");
     for (const line of lines) {
       const flip = line.match(/^翻開 ((?:WA|J)\d+)/);
