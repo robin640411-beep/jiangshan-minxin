@@ -693,11 +693,18 @@ function nextRound(s) {
   push(s, { k: "round" });
 }
 function round(s) {
-  if (
-    (!s.hand[1].length && !s.hand[2].length && !(s.sc == 2 && s.r <= 6)) ||
-    (s.sc == 2 && s.t == 8 && s.r > 6)
-  )
+  if (!s.hand[1].length && !s.hand[2].length) {
+    if (s.sc == 2 && s.t == 8 && !s.perm.surrendered) {
+      check(s, false, true);
+      if (s.end) return;
+      s.perm.surrendered = 1;
+      s.last = "J30";
+      log(s, "翻開 J30 " + C.J30.title);
+      return push(s, { k: "auto", id: "J30" }, { k: "close" });
+    }
     return push(s, { k: "close" });
+  }
+  if (s.sc == 2 && s.t == 8 && s.r > 6) return push(s, { k: "close" });
   let first = s.first;
   push(s, ...[first, 3 - first].map((h) => ({ k: "play", h })), { k: "after" });
 }
@@ -713,6 +720,7 @@ function after(s) {
   if (s.sc == 2 && s.t == 8 && s.r == 5) {
     check(s, false, true);
     if (s.end) return;
+    s.perm.surrendered = 1;
     s.last = "J30";
     log(s, "翻開 J30 " + C.J30.title);
     push(s, { k: "auto", id: "J30" });
@@ -3337,7 +3345,7 @@ function mergeIja(s, i, incoming) {
   if (b.n > cap) b.n = cap;
 }
 function ijaDeploy(s, port, spCount, drawCount, forceArmy, opts = {}) {
-  if (!port || !N[port]) return;
+  if (!port || !N[port]) return { at: 0, leaders: [], army: 0, summary: "無可部署登陸格" };
   let leaders = drawIjaLeaders(s, drawCount);
   if (!leaders.length) spCount += 2;
   let b = blank(3, spCount);
@@ -3347,18 +3355,17 @@ function ijaDeploy(s, port, spCount, drawCount, forceArmy, opts = {}) {
   let hasEnemy = s.b[port].s && s.b[port].s != 3;
   if (hasEnemy) {
     let bossName = boss(s, b) ? L[boss(s, b)].name : "日軍";
-    log(
-      s,
+    let summary =
       "日軍" +
-        (b.a ? "第 " + b.a + " 方面軍" : "登陸部隊") +
-        "（" +
-        bossName +
-        (b.l.length > 1 ? " 等" + b.l.length + "將" : "") +
-        " · " +
-        b.n +
-        " SP）強襲登陸" +
-        name(port),
-    );
+      (b.a ? "第 " + b.a + " 方面軍" : "登陸部隊") +
+      "（" +
+      bossName +
+      (b.l.length > 1 ? " 等" + b.l.length + "將" : "") +
+      " · " +
+      b.n +
+      " SP）強襲登陸" +
+      name(port);
+    log(s, summary);
     battle(s, {
       h: 3,
       i: port,
@@ -3372,22 +3379,23 @@ function ijaDeploy(s, port, spCount, drawCount, forceArmy, opts = {}) {
       bonus: opts.bonus || 0,
       card: opts.card || 0,
     });
+    return { at: port, leaders, army: b.a, summary };
   } else {
     mergeIja(s, port, b);
     s.f[port] = 3;
     let cur = s.b[port],
       bossName = boss(s, cur) ? L[boss(s, cur)].name : "日軍";
-    log(
-      s,
+    let summary =
       "日軍增援" +
-        name(port) +
-        " +" +
-        spCount +
-        " SP" +
-        (cur.a ? "（第 " + cur.a + " 方面軍 · " + bossName + "，共 " + cur.n + " SP）" : "（" + bossName + "）"),
-    );
+      name(port) +
+      " +" +
+      spCount +
+      " SP" +
+      (cur.a ? "（第 " + cur.a + " 方面軍 · " + bossName + "，共 " + cur.n + " SP）" : "（" + bossName + "）");
+    log(s, summary);
     if (opts.card) postJapan(s, { card: opts.card, i: port }, true);
     capital(s);
+    return { at: port, leaders, army: cur.a, summary };
   }
 }
 function ijaFindAdvance(s, axisId, subOnly = false) {
@@ -3413,6 +3421,20 @@ function ijaFindAdvance(s, axisId, subOnly = false) {
   }
   return best;
 }
+function setAiReveal(s, id, info = {}) {
+  s.aiReveal = {
+    id,
+    h: 3,
+    turn: s.t,
+    round: s.r,
+    seq: s.serial,
+    at: info.at || 0,
+    from: info.from || 0,
+    leaders: info.leaders || [],
+    army: info.army || 0,
+    summary: info.summary || C[id]?.title || id,
+  };
+}
 function japan(s, id) {
   let k = +id.slice(1),
     c = C[id],
@@ -3422,10 +3444,12 @@ function japan(s, id) {
     setSW(s, 1, -4);
     let j = mine(s, 3)[0];
     if (j) hurt(s, s.b[j], 2);
+    setAiReveal(s, id, { at: j || 34, summary: "遭《花園口決堤*》阻斷，日軍滯留受損 −2 SP" });
     return;
   }
   // 1. J30 Unconditional Surrender (includes Soviet August Storm in NE)
   if (c.kind == "surrender" || k == 30) {
+    s.perm.surrendered = 1;
     let held = ids.filter((i) => pc(s, i) == 3);
     for (let i of ids)
       if (i <= 12 || held.includes(i)) {
@@ -3445,6 +3469,7 @@ function japan(s, id) {
     for (let i of [17, 19, 22, 26, 30, 41, 42, 56, 69, 61, 59]) if (held.includes(i)) put(s, i, 5, 1, true);
     occupy(s, 51, 1, s.perm.W12 ? 3 : 2);
     log(s, "蘇軍出兵東北、日本無條件投降！第 6 輪搶佔受降大城");
+    setAiReveal(s, id, { at: 41, summary: "蘇軍出兵東北、日本無條件投降！全圖轉為受降狀態，展開第 6 輪搶城決勝" });
     return;
   }
   // 2. Strategy Cards (J19 Burma Blockade, J28 Pacific Drawdown)
@@ -3453,7 +3478,9 @@ function japan(s, id) {
       s.perm.burma = !s.perm.W10;
       inflation(s, 1);
       s.ja = Math.min(3, s.ja + 1);
-      log(s, "日軍切斷滇緬公路並補充航空隊（日機 " + s.ja + "）");
+      let msg = "日軍切斷滇緬公路（通膨 +1）並補充航空隊（日機 " + s.ja + "）";
+      log(s, msg);
+      setAiReveal(s, id, { at: 90, summary: msg });
       return;
     }
     if (c.effect == "pacific" || k == 28) {
@@ -3467,13 +3494,19 @@ function japan(s, id) {
         }
       }
       s.perm.J28 = s.flip.J16 = 1;
-      log(s, "太平洋戰局吃緊 · 日軍抽調精銳回防，關東軍空殼化");
+      let msg = "太平洋戰局吃緊 · 日軍各線抽調 4 SP 回防本土，關東軍梅津翻［空殼］面";
+      log(s, msg);
+      setAiReveal(s, id, { at: 10, summary: msg });
       return;
     }
   }
   // 3. Air Raid Cards (J10 Chongqing, J22 Taiwan Airfield Raid)
   if (c.kind == "air_raid") {
-    if (c.target == "airfield" && pc(s, 51) != 3) return;
+    if (c.target == "airfield" && pc(s, 51) != 3) {
+      setAiReveal(s, id, { at: 51, summary: "台灣非日軍控制，跨海空襲取消" });
+      return;
+    }
+    let msg = "日軍航空隊無可用架次，空襲取消";
     if (s.ja > 0) {
       let a = Math.min(s.ja, c.air || 2),
         m = Math.min(s.air, a);
@@ -3484,13 +3517,17 @@ function japan(s, id) {
         if (c.target == "chongqing") {
           inflation(s, 1);
           s.perm.bomb = 1;
-        } else
+          msg = "日機 " + a + " 枚轟炸重慶（攔截 " + m + "）· 國府意志 −4、通膨 +1";
+        } else {
           s.temp.closed = pick(
             s,
             ids.filter((i) => pc(s, i) == 1 && N[i].airport),
           );
-      }
+          msg = "台灣日機空襲（攔截 " + m + "）· 國府意志 −3" + (s.temp.closed ? "、" + name(s.temp.closed) + "機場停用" : "");
+        }
+      } else msg = "國軍空軍全數攔截日機 " + a + " 枚，空襲遭擊退！";
     }
+    setAiReveal(s, id, { at: c.target == "chongqing" ? 86 : s.temp.closed || 51, summary: msg });
     return;
   }
   let planes = s.ja && c.air && inter != "W39" ? Math.min(s.ja, c.air) : 0;
@@ -3509,11 +3546,12 @@ function japan(s, id) {
       spVal = Math.ceil(spVal / 2);
       s.perm.half = 0;
     }
-    ijaDeploy(s, c.port, spVal, c.draw_leaders || 1, !!c.army, {
+    let res = ijaDeploy(s, c.port, spVal, c.draw_leaders || 1, !!c.army, {
       planes,
       ship: !!c.ship,
       card: k,
     });
+    setAiReveal(s, id, res);
     return;
   }
   // 5. Rear-Area Sweep Cards (J14, J16, J20)
@@ -3522,6 +3560,7 @@ function japan(s, id) {
       let j = mine(s, 3)[0];
       if (j) hurt(s, s.b[j], inter == "W40" ? 2 : 1);
       if (inter == "W40") put(s, 20, 2, 2, false, true);
+      setAiReveal(s, id, { at: j || 20, summary: "掃蕩遭中共反掃蕩中斷牌擊破！" });
       return;
     }
     let zs = c.sweep_zones || [1];
@@ -3539,6 +3578,8 @@ function japan(s, id) {
       let leave = sp(s, from) >= 4 && (N[from].terrain == "city" || N[from].rail_hub || N[from].port) ? 1 : 0;
       let moving = take(s, s.b[from], sp(s, from) - leave);
       let sup = supply(s, 3).has(from);
+      let msg = "日軍由" + name(from) + "出動 " + moving.n + " SP 掃蕩" + name(target);
+      setAiReveal(s, id, { at: target, from, army: moving.a, leaders: [...moving.l], summary: msg });
       if (!sp(s, target)) {
         mergeIja(s, target, moving);
         s.f[target] = 3;
@@ -3549,7 +3590,8 @@ function japan(s, id) {
       return;
     }
     // Fallback if no local IJA sweep force available: reinforce coastal hub!
-    ijaDeploy(s, c.port || 19, c.strength || 4, 1, false, { planes, ship: true, card: k });
+    let res = ijaDeploy(s, c.port || 19, c.strength || 4, 1, false, { planes, ship: true, card: k });
+    setAiReveal(s, id, res);
     return;
   }
   // 6. Axis Advance Cards (12 cards: march strongest Army/stack along printed axis, OR emergency port landing!)
@@ -3557,21 +3599,42 @@ function japan(s, id) {
     if (s.temp.W14 && c.axis_id == 2) {
       s.temp.W14 = 0;
       log(s, "長江要塞封鎖 · 阻滯日軍長江推進");
+      setAiReveal(s, id, { at: 41, summary: "遭《長江要塞封鎖》阻滯，日軍本輪停進" });
       return;
     }
     let move = ijaFindAdvance(s, c.axis_id, !!c.sub_only);
     if (!move) {
-      ijaDeploy(s, c.port, c.strength || 4, 1, false, { planes, ship: !!c.ship, bonus: c.bonus || 0, card: k });
+      let res = ijaDeploy(s, c.port, c.strength || 4, 1, false, {
+        planes,
+        ship: !!c.ship,
+        bonus: c.bonus || 0,
+        card: k,
+      });
+      setAiReveal(s, id, res);
       return;
     }
     let { u, v } = move;
     let leave = sp(s, u) >= 4 && (N[u].terrain == "city" || N[u].rail_hub || N[u].port) ? 1 : 0;
     let moving = take(s, s.b[u], sp(s, u) - leave);
     let sup = supply(s, 3).has(u);
+    let bossNm = boss(s, moving) ? L[boss(s, moving)].name : "日軍";
+    let msg =
+      "日軍" +
+      (moving.a ? "第 " + moving.a + " 方面軍（" + bossNm + "）" : "主力（" + bossNm + "）") +
+      "由" +
+      name(u) +
+      "沿軸" +
+      c.axis_id +
+      "推進至" +
+      name(v) +
+      "（" +
+      moving.n +
+      " SP）";
+    setAiReveal(s, id, { at: v, from: u, army: moving.a, leaders: [...moving.l], summary: msg });
     if (!s.b[v].s || s.b[v].s == 3) {
       mergeIja(s, v, moving);
       s.f[v] = 3;
-      log(s, "日軍沿軸" + c.axis_id + "進駐" + name(v) + "（" + sp(s, v) + " SP）");
+      log(s, msg);
       postJapan(s, { card: k, i: v }, true);
       capital(s);
     } else {

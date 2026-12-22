@@ -91,6 +91,7 @@ let s = null,
   lock = false,
   panel = "",
   latest = 0,
+  latestAI = 0,
   fit = false,
   tip = true,
   preview = 0;
@@ -208,11 +209,15 @@ function dismiss() {
   battleTimers = [];
   dialog.close();
   dialog.innerHTML = "";
-  if (panel == "paused" || panel == "battle") {
+  if (panel == "paused" || panel == "battle" || panel == "aireveal") {
     paused = false;
-    let wasBattle = panel == "battle";
+    let prevPanel = panel;
     panel = "";
-    if (!wasBattle || !watching()) schedule();
+    if (prevPanel == "aireveal" && s?.report && latest < s.report.seq) {
+      report(!watching());
+      return;
+    }
+    if (prevPanel == "paused" || !watching()) schedule();
   }
 }
 dialog.oncancel = (e) => {
@@ -447,6 +452,7 @@ function start(state) {
   paused = false;
   view = watching() ? 0 : mode;
   latest = s.report?.seq || 0;
+  latestAI = s.aiReveal?.seq || 0;
   layer = 0;
   tip = true;
   app.innerHTML =
@@ -1350,7 +1356,10 @@ function renderWatchBar() {
     ? (e.use && !e.mp && !e.use.endsWith("後續行動") ? e.use + " · " : "") + e.action
     : watchPrompt();
   const note =
-    e?.mp || e?.battle || (s.end ? watchPrompt() : e ? "接著　" + watchPrompt() : "雙方使用深思型 AI");
+    (e?.auto && C[e.auto] ? "翻開 " + e.auto + " " + C[e.auto].title + (e.battle ? " · " + e.battle : "") : "") ||
+    e?.mp ||
+    e?.battle ||
+    (s.end ? watchPrompt() : e ? "接著　" + watchPrompt() : "雙方使用深思型 AI");
   const trigger = compact ? "button" : "div";
   const playedThumb =
     !compact && e?.card && C[e.card]
@@ -1494,7 +1503,8 @@ function commitWatch(index) {
     $(".side").scrollTop = 0;
     if (e.at && !fit) followWatch(e);
     persist();
-    if (s.report && latest < s.report.seq && !dialog.open) report();
+    if (s.aiReveal && latestAI < s.aiReveal.seq && !dialog.open) showAiReveal(false);
+    else if (s.report && latest < s.report.seq && !dialog.open) report();
   } catch (err) {
     console.error(err);
     s = E.loadGame(saved);
@@ -1574,6 +1584,68 @@ function unitArt(h, guerrilla, gray) {
 }
 function fmtDrm(v) {
   return (v >= 0 ? "+" : "−") + Math.abs(v);
+}
+function showAiReveal(resumeAfter = false) {
+  let r = s.aiReveal;
+  if (!r || !C[r.id]) return;
+  latestAI = r.seq;
+  panel = "aireveal";
+  let c = C[r.id];
+  if (r.at && !fit) focus(r.at, false);
+  const gensHtml = r.leaders?.length
+    ? '<div class="airev-gens">' +
+      r.leaders
+        .map(
+          (id) =>
+            '<div class="airev-gen"><img src="' +
+            portrait(id, s.flip[id]) +
+            '" alt=""><span><b>' +
+            L[id].name +
+            "</b><small>★" +
+            face(s, id).S +
+            " · 資歷 " +
+            face(s, id).P +
+            " · " +
+            face(s, id).AD +
+            "</small></span></div>",
+        )
+        .join("") +
+      "</div>"
+    : "";
+  modal(
+    "日軍翻牌 · " + r.id + " " + c.title,
+    '<div class="airev-wrap">' +
+      '<div class="airev-tag">' +
+      dot(3) +
+      "<span>第 " +
+      r.turn +
+      " 回合 · 第 " +
+      r.round +
+      " 輪末（國共各出 1 張牌後翻開日軍卡）</span></div>" +
+      '<div class="airev-main">' +
+      '<img class="airev-card" src="' +
+      cardImg(r.id) +
+      '" alt="' +
+      c.title +
+      '">' +
+      '<div class="airev-info">' +
+      '<div class="airev-summary">' +
+      r.summary +
+      "</div>" +
+      (r.army ? '<div class="airev-army">★ 日軍第 ' + r.army + " 方面軍編制</div>" : "") +
+      gensHtml +
+      '<p class="airev-text">' +
+      (c.text || "") +
+      "</p>" +
+      '<div class="airev-meta">日軍牌庫餘 ' +
+      s.ai.length +
+      " 張（抽空重洗） · 日軍將領杯餘 " +
+      (s.cup?.[3]?.length || 0) +
+      " 名</div>" +
+      "</div></div>" +
+      btn("close", s.report && latest < s.report.seq ? "進入會戰" : "繼續", "primary wide") +
+      "</div>",
+  );
 }
 function report(resumeAfter = false) {
   let r = s.report;
@@ -1841,6 +1913,10 @@ function schedule(step = false) {
         btn("status", "結算明細", "primary wide") +
         btn("close", "查看戰局", "wide"),
     );
+    return;
+  }
+  if (!watching() && s.aiReveal && latestAI < s.aiReveal.seq && !dialog.open) {
+    showAiReveal(true);
     return;
   }
   if (!watching() && s.report && latest < s.report.seq && !dialog.open) {

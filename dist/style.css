@@ -2897,3 +2897,108 @@ dialog::backdrop {
 .cp-footer {
   margin-top: 9px;
 }
+
+/* ===== IJA / Third-Party Card Reveal Modal ===== */
+.airev-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.airev-tag {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffe3a3;
+  background: rgba(154, 108, 22, 0.22);
+  border: 1px solid rgba(226, 178, 72, 0.5);
+  border-radius: 7px;
+  padding: 6px 10px;
+}
+.airev-main {
+  display: grid;
+  grid-template-columns: 148px 1fr;
+  gap: 12px;
+  align-items: start;
+}
+.airev-card {
+  width: 100%;
+  border-radius: 8px;
+  border: 1.5px solid var(--gold);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+}
+.airev-info {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.airev-summary {
+  font-size: 15.5px;
+  font-weight: 800;
+  color: #fff6dc;
+  line-height: 1.45;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(138, 34, 24, 0.28);
+  border-left: 3.5px solid #f0b43c;
+}
+.airev-army {
+  display: inline-block;
+  align-self: flex-start;
+  padding: 3px 9px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 800;
+  background: #9f6d10;
+  color: #fff6d6;
+  border: 1px solid #ffdd82;
+}
+.airev-gens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.airev-gen {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 8px 4px 4px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 218, 126, 0.4);
+}
+.airev-gen img {
+  width: 44px;
+  height: 44px;
+  border-radius: 5px;
+}
+.airev-gen b {
+  display: block;
+  font-size: 14px;
+  color: #fff4d4;
+}
+.airev-gen small {
+  display: block;
+  font-size: 12px;
+  color: #d4e3dc;
+}
+.airev-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: #d6e4de;
+  line-height: 1.5;
+}
+.airev-meta {
+  font-size: 12px;
+  color: #b2c5bd;
+}
+@media (max-width: 520px) {
+  .airev-main {
+    grid-template-columns: 112px 1fr;
+    gap: 10px;
+  }
+  .airev-summary {
+    font-size: 14.5px;
+  }
+}

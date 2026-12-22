@@ -159,6 +159,7 @@ export function watchStep(s, index) {
       if (flip) {
         entry.auto = flip[1];
         w.source = { card: entry.auto, h: entry.auto.startsWith("WA") ? 4 : 3, use: "指令" };
+        if (s.aiReveal?.id === entry.auto && s.aiReveal.at) entry.at = s.aiReveal.at;
       }
       if (entry.card && line.includes(entry.card + " " + C[entry.card].title)) continue;
       if (!line.includes(entry.action) && !line.endsWith(a.label) && !line.startsWith("翻開 "))
