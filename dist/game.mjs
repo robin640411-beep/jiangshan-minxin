@@ -661,15 +661,17 @@ function mapDraw() {
           .join(""),
       )
       .join("");
+  const pcFlagFill = ["", "#1e64b4", "#c62828", "#d49a1a", "#5c646b", "#71665d"];
   const nodes = ids
     .map((i) => {
       const pt = N[i],
         b = s.b[i],
         n = sp(s, i),
         v = pc(s, i),
-        g = E.boss(s, b);
+        g = E.boss(s, b),
+        ft = s.fort[i] || 0,
+        fl = s.f[i] || 0;
       const [terrain, band, ink] = terrainPalette[pt.terrain];
-      const flag = s.spy[i] ? "◆" : s.fort[i] ? "▰" : "";
       const mark =
         layer === 1
           ? P[area(i)].code
@@ -684,6 +686,9 @@ function mapDraw() {
         pt.name,
         terrain,
         side[v],
+        fl ? "插" + side[fl] + "旗" : "",
+        ft ? (ft >= 2 ? "堅固要塞 +2" : "野戰工事 +1") : "",
+        s.spy[i] ? "地下黨潛伏" : "",
         g ? L[g].name : "",
         b.l.length > 1 ? "另有" + (b.l.length - 1) + "名將領" : "",
         n + " 兵力",
@@ -695,19 +700,42 @@ function mapDraw() {
         ? counterNode(i, g)
         : mark
           ? `<rect class="layer-field" x="-68" y="-56" width="136" height="78" rx="12"/><text class="layer-value" y="1">${mark}</text>`
-          : v
-            ? `<circle class="control" cx="72" cy="12" r="17"/>`
+          : v && !fl
+            ? `<circle class="control" cx="72" cy="12" r="15"/>`
             : "";
-      return `<g data-city="${i}" class="node s${v}${army ? " army" : ""}${!original && targets.has(i) ? " legal" : ""}${!original && (chosen || trace?.at) === i ? " selected" : ""}" transform="translate(${x(i)} ${y(i)})" aria-label="${label}">
+      const pcFlagSvg = fl
+        ? `<g class="pc-flag f${fl}" transform="translate(86 -94)">
+            <circle class="pc-flag-bg" r="30" fill="#101d1a" stroke="#fff6db" stroke-width="4"/>
+            <line x1="-11" y1="-18" x2="-11" y2="20" stroke="#fff6db" stroke-width="5" stroke-linecap="round"/>
+            <path d="M-9 -17 L19 -8 L-9 3 Z" fill="${pcFlagFill[fl]}" stroke="#fff6db" stroke-width="2.5" stroke-linejoin="round"/>
+          </g>`
+        : "";
+      const fortSvg = ft
+        ? `<g class="fort-badge lv${ft}" transform="translate(-74 -94)">
+            <path class="fort-wall" d="M-40 -22 h14 v10 h10 v-10 h16 v10 h10 v-10 h14 v48 h-64 Z"/>
+            <text class="fort-txt" x="-8" y="16">${ft >= 2 ? "塞+2" : "堡+1"}</text>
+          </g>`
+        : "";
+      const spySvg = s.spy[i]
+        ? `<g class="spy-badge" transform="translate(-82 70)">
+            <circle r="24" fill="#7d1414" stroke="#ffe19e" stroke-width="3.5"/>
+            <text y="9">密</text>
+          </g>`
+        : "";
+      return `<g data-city="${i}" class="node s${v}${fl ? " flagged" : ""}${ft ? " fortified fort" + ft : ""}${army ? " army" : ""}${!original && targets.has(i) ? " legal" : ""}${!original && (chosen || trace?.at) === i ? " selected" : ""}" transform="translate(${x(i)} ${y(i)})" aria-label="${label}">
       <title>${label}</title>
+      ${!original && ft ? `<rect class="fort-frame" x="-104" y="-104" width="208" height="208" rx="10"/>` : ""}
+      ${!original && fl ? `<rect class="flag-frame" x="-107" y="-107" width="214" height="214" rx="8" stroke="${pcFlagFill[fl]}"/>` : ""}
       <rect class="active-edge" x="-109" y="-109" width="218" height="218"/>
       ${
         original
           ? ""
           : `<g class="terrain-tag" data-type="${pt.terrain}"><rect fill="${band}" x="-92" y="45" width="184" height="50"/><text fill="${ink}" y="81">${terrain}</text></g>
         ${main}
-        ${flag ? `<text class="flag" x="-68" y="-73">${flag}</text>` : ""}
-        ${n ? `<g class="mini-force"><rect x="-78" y="-74" width="156" height="115" rx="25"/><text y="18">${n}</text></g>` : ""}`
+        ${n ? `<g class="mini-force"><rect x="-78" y="-74" width="156" height="115" rx="25"/><text y="18">${n}</text></g>` : ""}
+        ${fortSvg}
+        ${pcFlagSvg}
+        ${spySvg}`
       }
     </g>`;
     })

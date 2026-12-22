@@ -683,6 +683,50 @@ dialog::backdrop {
   font-size: 29px;
   fill: #743a0a;
 }
+.node .flag-frame {
+  fill: none;
+  stroke-width: 7;
+  opacity: 0.85;
+  pointer-events: none;
+}
+.node .fort-frame {
+  fill: none;
+  stroke: #d4a84f;
+  stroke-width: 8;
+  stroke-dasharray: 20 8;
+  pointer-events: none;
+}
+.node.fort2 .fort-frame {
+  stroke: #ffcf5c;
+  stroke-width: 11;
+  stroke-dasharray: 28 6;
+}
+.node .fort-badge .fort-wall {
+  fill: #2f4f47;
+  stroke: #ffe5a1;
+  stroke-width: 4;
+  stroke-linejoin: round;
+}
+.node.fort2 .fort-badge .fort-wall {
+  fill: #7a2618;
+  stroke: #ffd564;
+  stroke-width: 5;
+}
+.node .fort-badge .fort-txt {
+  font-size: 23px;
+  font-weight: 900;
+  fill: #fff7df;
+}
+.node .spy-badge text {
+  font-size: 26px;
+  font-weight: 900;
+  fill: #ffe8a8;
+}
+.node .pc-flag,
+.node .fort-badge,
+.node .spy-badge {
+  pointer-events: none;
+}
 .node .terrain-tag text {
   font-size: 27px;
 }
