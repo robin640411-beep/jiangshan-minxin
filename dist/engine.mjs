@@ -1288,15 +1288,19 @@ function moves(s, t) {
         add(j, h == 1 && s.inf >= 3 ? 4 : 3, "repair", "搶修");
     }
   }
+  const fortCost = t.fort ? 2 : 3,
+    fortCount = Object.values(s.fort).filter((v) => v > 0).length;
   if (
     !u &&
     locs.has(i) &&
     pc(s, i) == h &&
     (h != 1 || s.inf < 5) &&
     (s.fort[i] || 0) < 2 &&
-    mp >= (t.fort ? 2 : 3)
+    (s.fort[i] > 0 || fortCount < 14) &&
+    !t.built?.includes(i) &&
+    mp >= fortCost
   )
-    add(i, t.fort ? 2 : mp, "fort", "修築工事");
+    add(i, fortCost, "fort", "修築工事");
   const commissarRoot =
     h == 2 &&
     tag(s, b, "政委") &&
@@ -1353,7 +1357,15 @@ function march(s, t, a) {
   t.mp -= c;
   log(s, name(i) + " · " + a.label);
   if (cmd != "step") {
-    if (cmd == "fort") s.fort[i] = (s.fort[i] || 0) + 1;
+    if (cmd == "fort") {
+      s.fort[i] = (s.fort[i] || 0) + 1;
+      (t.built ??= []).push(i);
+      if (t.fort) {
+        t.fort = false;
+        let next = s.q.find((q) => q.k == "campaign" && q.id == "S09");
+        if (next) next.fort = false;
+      }
+    }
     if (cmd == "flag") {
       s.f[i] = h;
       if (a.garrison) {

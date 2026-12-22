@@ -15,47 +15,39 @@ for (const sc of [1, 2, 3]) {
     const pick = chooseAIAction(view);
     const a = E.legalActions(s)[pick.index];
     const serial = s.serial;
-    const count = t.k === "march" && !a.skip ? Math.ceil(a.c) || 1 : 1;
     E.applyAction(ref, pick.index);
-    for (let i = 1; i <= count; i++) {
-      const e = watchStep(s, i === 1 ? a.index : 99999);
-      if (e.battle) counts.battle++;
-      if (e.auto) {
-        counts.auto++;
-        assert.ok(E.C[e.auto]);
+    const e = watchStep(s, a.index);
+    if (e.battle) counts.battle++;
+    if (e.auto) {
+      counts.auto++;
+      assert.ok(E.C[e.auto]);
+    }
+    if (t.k === "play" || (t.k === "react" && !a.skip)) {
+      counts[t.k]++;
+      assert.equal(e.card, a.id);
+      if (a.act === "event") {
+        counts.event++;
+        assert.equal(e.use, "發動事件");
       }
-      if (t.k === "play" || (t.k === "react" && !a.skip)) {
-        counts[t.k]++;
-        assert.equal(e.card, a.id);
-        if (a.act === "event") {
-          counts.event++;
-          assert.equal(e.use, "發動事件");
-        }
-        if (a.act === "go") {
-          counts.go++;
-          assert.match(e.action, /啟動 .+SP/);
-          assert.match(e.use, /OC/);
-        }
+      if (a.act === "go") {
+        counts.go++;
+        assert.match(e.action, /啟動 .+SP/);
+        assert.match(e.use, /OC/);
       }
-      if (t.k === "march" && !a.skip) {
-        counts.mp++;
-        costs.add(a.c);
-        assert.ok(e.mp.includes("已付 " + Math.min(i, a.c) + " / " + a.c));
-        assert.ok(e.mp.includes("餘 " + (t.mp - (i < count ? i : 0)) + " MP"));
-      }
-      if (i < count) {
-        assert.deepEqual(s.watch.pending, { index: a.index, paid: i });
-        assert.equal(s.serial, serial);
-        if (!resumed) {
-          const snap = E.loadGame(E.saveGame(s));
-          assert.ok(verifyWatch(snap));
-          snap.watch.pending.paid += 1;
-          assert.ok(!verifyWatch(snap));
-          resumed = true;
-        }
+    }
+    if (t.k === "march" && !a.skip) {
+      counts.mp++;
+      costs.add(a.c);
+      assert.ok(e.mp.includes("本步 −" + a.c + " MP"));
+      assert.ok(e.mp.includes("餘 " + t.mp + " MP"));
+      if (!resumed) {
+        const snap = E.loadGame(E.saveGame(s));
+        assert.ok(verifyWatch(snap));
+        resumed = true;
       }
     }
     assert.ok(!s.watch.pending);
+    assert.equal(s.serial, serial + 1);
     const { watch, ...rest } = s;
     assert.deepEqual(rest, ref);
   }

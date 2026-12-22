@@ -97,9 +97,6 @@ export function watchStep(s, index) {
   entry.step = ++w.step;
   entry.effects = [];
   if (t.k === "march" && !a.skip) {
-    const prev = pending?.paid || 0,
-      paid = Math.min(a.c, prev + 1),
-      done = paid === a.c;
     const label = a.label
       .split(" · ")
       .slice(1)
@@ -107,13 +104,9 @@ export function watchStep(s, index) {
       .replace(/\s+[\d.]+ MP$/, "");
     const route = name(t.i) + (t.i !== a.j ? " → " + name(a.j) : "");
     entry.action = (a.cmd === "step" ? unit(s, t, a) + " · " : "") + route + " · " + label;
-    entry.mp = "本步 −" + (paid - prev) + " MP　已付 " + paid + " / " + a.c + "　餘 " + (t.mp - paid) + " MP";
+    entry.mp = "本步 −" + a.c + " MP　餘 " + (t.mp - a.c) + " MP";
     entry.from = t.i;
-    if (!done) {
-      // Reserve the cost, freeze this exact order and keep the piece at the origin until paid.
-      w.pending = { index: a.index, paid };
-      entry.effects.push("尚需 " + (a.c - paid) + " MP，部隊仍在" + name(t.i));
-    } else w.pending = null;
+    w.pending = null;
   }
   if (!w.pending) {
     const before = {

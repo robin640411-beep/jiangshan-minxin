@@ -239,4 +239,18 @@ check("OC Action 4 available with solo leaders", () => {
   assert.ok(opts.some((o) => o.act === "leader"), "Leader transfer/relief must be available with solo leaders");
 });
 
+// 16. Build Fort costs flat 3 MP (2 MP on S09), leaves remaining MP usable, max 1 build per space per activation
+check("Build Fort costs flat 3 MP and leaves remaining MP usable", () => {
+  const s = E.createGame(1, 0, 121);
+  s.b[42] = { s: 1, n: 4, g: 0, u: 0, l: ["K03"], a: 0, e: 0 };
+  delete s.fort[42];
+  const t = { k: "march", h: 1, i: 42, mp: 8, path: [42], has: true };
+  const fortAct = E.moves(s, t).find((x) => x.cmd === "fort");
+  assert.ok(fortAct && fortAct.c === 3, "Build Fort must cost flat 3 MP, not all 8 MP");
+  E.march(s, t, fortAct);
+  assert.equal(s.fort[42], 1, "Fort built to level 1");
+  assert.equal(t.mp, 5, "Unit keeps remaining 5 MP after 3 MP Build Fort");
+  assert.ok(!E.moves(s, t).some((x) => x.cmd === "fort"), "Cannot build a second fort on the same space in the same activation");
+});
+
 console.log(`ALL ${passed} RULES AUDIT REGRESSION TESTS PASSED!`);
