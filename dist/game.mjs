@@ -668,7 +668,9 @@ function mapDraw() {
             route(
               v.nodes[j],
               i,
-              'stroke="#b34d1e" stroke-width="9" stroke-dasharray="18 8" marker-end="url(#arrow)"',
+              v.kind === "main"
+                ? 'stroke="#b3391a" stroke-width="11" marker-end="url(#arrow)"'
+                : 'stroke="#c96a1c" stroke-width="8" stroke-dasharray="18 9" marker-end="url(#arrow)"',
             ),
           )
           .join(""),

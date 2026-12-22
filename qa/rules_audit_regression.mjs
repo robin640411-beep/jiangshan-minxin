@@ -394,23 +394,33 @@ check("Supreme Commander Death Instant Victory works across all 3 scenarios", ()
   }
 });
 
-// 22. IJA Port Feeder Advance Routes (Qingdao->Jinan, Ningbo->Hangzhou, Nanning->Liuzhou, Shenyang->Jinzhou) & Reinforce-Push
+// 22. IJA Port Feeder Advance Routes (Qingdao->Jinan/Yantai fork, Guangzhou->Shaoguan/Shantou fork) & Reinforce-Push
 check("IJA port feeders advance along axis and already-held ports push forward on reinforce", () => {
-  // Qingdao (28) -> Jinan (26) on Axis 3
+  // Qingdao (28) -> fork [Jinan 26 / Yantai 27] on Axis 3
   const s = E.createGame(2, 0, 150);
   s.b[28] = { s: 3, n: 6, g: 0, u: 0, l: ["J07"], a: 1, e: 0 };
   s.f[28] = 3;
   s.b[26] = { s: 0, n: 0, g: 0, u: 0, l: [], a: 0, e: 0 };
   s.b[30] = { s: 0, n: 0, g: 0, u: 0, l: [], a: 0, e: 0 };
+  s.q = [{ k: "advance" }];
   E.japan(s, "J15");
-  assert.ok(s.b[26].s === 3 || s.b[30].s === 3, "IJA Area Army at Qingdao (28) must advance to Jinan (26)/Xuzhou (30) on J15");
+  assert.equal(s.q[0]?.kind, "ijaFork", "Qingdao (28) fork must prompt player for Jinan (26) vs Yantai (27)");
+  const pickJinan = E.legalActions(s).find((a) => a.v === 26);
+  assert.ok(pickJinan, "Jinan (26) must be offered at Qingdao fork");
+  E.applyAction(s, pickJinan);
+  assert.ok(s.b[26].s === 3 || s.b[30].s === 3, "IJA Area Army at Qingdao (28) must advance to Jinan (26) on J15");
 
-  // Reinforce already-held IJA Guangzhou (69) with >=6 SP immediately pushes to Shaoguan (67)
+  // Reinforce already-held IJA Guangzhou (69) with >=6 SP immediately triggers fork [Shaoguan 67 / Shantou 68]
   const s2 = E.createGame(2, 0, 151);
   s2.b[69] = { s: 3, n: 4, g: 0, u: 0, l: ["J08"], a: 0, e: 0 };
   s2.f[69] = 3;
   s2.b[67] = { s: 0, n: 0, g: 0, u: 0, l: [], a: 0, e: 0 };
+  s2.q = [{ k: "advance" }];
   E.japan(s2, "J07");
+  assert.equal(s2.q[0]?.kind, "ijaFork", "Guangzhou (69) reinforce-push must prompt fork [Shaoguan 67 / Shantou 68]");
+  const pickShaoguan = E.legalActions(s2).find((a) => a.v === 67);
+  assert.ok(pickShaoguan, "Shaoguan (67) must be offered at Guangzhou fork");
+  E.applyAction(s2, pickShaoguan);
   assert.equal(s2.b[67].s, 3, "Reinforcing already-held Guangzhou (69) to >=6 SP must immediately push into Shaoguan (67)");
 
   // Guerrilla / OOS stack cannot illegally enter T8 surrender garrison (s == 5)
@@ -427,6 +437,52 @@ check("IJA port feeders advance along axis and already-held ports push forward o
   s4.t = 6;
   const [am6] = E.mods(s4, { i: 19, from: 18, h: 3, b: { s: 3, n: 6, g: 0, u: 0, l: ["J04"], a: 1, e: 0 }, supplied: true });
   assert.equal(am1 - am6, 2, "IJA must have +2 early-war firepower advantage in T1-T3 compared to T6+");
+});
+
+// 23. 7 Intersecting Routes, Dual-Route Advance, Player Fork Choice (1P/2P alternating/AI random), Coastal Supply & 9-Prov Collapse
+check("7 intersecting IJA routes, player fork choice, coastal landing supply, and 9-province collapse", () => {
+  // Hangzhou (44) & Nanning (72) have IJA sea landing supply
+  const sSup = E.createGame(2, 0, 160);
+  sSup.f[44] = 3;
+  sSup.f[72] = 3;
+  const sup3 = E.supply(sSup, 3);
+  assert.ok(sup3.has(44) && sup3.has(72), "Hangzhou (44) and Nanning (72) must provide IJA landing supply");
+
+  // Fork prompt at Tianjin (19 -> Beiping 17 / Dezhou 24): mode=1 prompts h=1, mode=2 prompts h=2, mode=0 alternates h=1/h=2, mode=3 picks randomly without prompt
+  for (const [mode, expH] of [[1, 1], [2, 2], [0, 1]]) {
+    const sf = E.createGame(2, mode, 161);
+    sf.b[19] = { s: 3, n: 6, g: 0, u: 0, l: ["J04"], a: 1, e: 0 };
+    sf.b[18] = { s: 0, n: 0, g: 0, u: 0, l: [], a: 0, e: 0 };
+    sf.b[10] = { s: 0, n: 0, g: 0, u: 0, l: [], a: 0, e: 0 };
+    sf.f[19] = 3;
+    sf.q = [];
+    E.japan(sf, "J09");
+    assert.equal(sf.q[0]?.kind, "ijaFork", `mode=${mode} must prompt ijaFork at Tianjin fork`);
+    assert.equal(sf.q[0]?.h, expH, `mode=${mode} fork chooser must be h=${expH}`);
+    assert.ok(sf.q[0].opts.length >= 2, "Tianjin fork must offer at least 2 branches (Beiping & Dezhou)");
+  }
+  const sWatch = E.createGame(2, 3, 162);
+  sWatch.b[19] = { s: 3, n: 6, g: 0, u: 0, l: ["J04"], a: 1, e: 0 };
+  sWatch.b[18] = { s: 0, n: 0, g: 0, u: 0, l: [], a: 0, e: 0 };
+  sWatch.b[10] = { s: 0, n: 0, g: 0, u: 0, l: [], a: 0, e: 0 };
+  sWatch.f[19] = 3;
+  sWatch.q = [];
+  E.japan(sWatch, "J09");
+  assert.notEqual(sWatch.q[0]?.kind, "ijaFork", "AI watch mode (mode=3) must auto-pick fork randomly without human prompt");
+
+  // 9-province collapse & Xi'an + Chongqing collapse
+  const sCol1 = E.createGame(2, 0, 163);
+  for (let i = 0; i < 9; i++) sCol1.p[i] = 3;
+  E.check(sCol1, false, true);
+  assert.equal(sCol1.end?.w, 3, "9 IJA provinces must trigger joint collapse");
+
+  const sCol2 = E.createGame(2, 0, 164);
+  sCol2.f[78] = 3;
+  sCol2.f[86] = 3;
+  sCol2.b[78] = { s: 0, n: 0, g: 0, u: 0, l: [], a: 0, e: 0 };
+  sCol2.b[86] = { s: 0, n: 0, g: 0, u: 0, l: [], a: 0, e: 0 };
+  E.check(sCol2, false, true);
+  assert.equal(sCol2.end?.w, 3, "Xi'an + Chongqing both falling to IJA must trigger joint collapse");
 });
 
 console.log(`ALL ${passed} RULES AUDIT REGRESSION TESTS PASSED!`);

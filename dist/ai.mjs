@@ -409,6 +409,10 @@ export function chooseAIAction(s, ms = 0, progress) {
   let h = s.q[0].h,
     r = (s.serial * 521 + 101 * h + s.t * 659 + s.sc * 7) >>> 0,
     random = () => (r = (Math.imul(r, 1664525) + 1013904223) >>> 0) / 4294967296;
+  if (s.q[0]?.kind == "ijaFork") {
+    let opts = legalActions(s);
+    return opts[Math.floor(random() * opts.length)];
+  }
   let view = s.sim ? s : getPlayerView(s, h),
     rows = ranked(view, random, ms ? 0 : 0.4);
   if (!ms || rows.length == 1) return rows[0].a;
