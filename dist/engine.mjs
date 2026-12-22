@@ -430,7 +430,9 @@ export function supply(s, h) {
         ? city.includes(i) || (N[i].port && s.fleet) || (i == 90 && !s.temp.burma)
         : h == 2
           ? i == s.cap[2] || capitals.includes(i) || s.perm.field == i
-          : true
+          : h == 3
+            ? N[i].port
+            : true
     ) {
       a.add(i);
       q.push(i);
@@ -771,7 +773,7 @@ function close(s) {
   }
   s.stage = 5;
   let loss = (n) => (n < 3 ? 0 : n < 7 ? 1 : 2);
-  for (let h of [1, 2, 4]) {
+  for (let h of [1, 2, 3, 4]) {
     let a = supply(s, h);
     for (let i of mine(s, h)) {
       let b = s.b[i];
@@ -782,8 +784,8 @@ function close(s) {
       )
         continue;
       let f = (n) => (city.includes(i) && n <= 3 ? 0 : loss(n)),
-        n = f(reg(b));
-      if (!a.has(i) && !(b.a && tag(s, b, "政委"))) n += f(reg(b) - n) + +(s.temp.salt && h == 2);
+        n = h == 3 ? 0 : f(reg(b));
+      if (!a.has(i) && !(b.a && tag(s, b, "政委"))) n += f(reg(b) - n) + (s.temp.salt && h == 2 ? 1 : 0);
       if (n && h == 1 && !a.has(i) && canAir(s, i)) {
         s.air--;
         n--;
@@ -1350,7 +1352,7 @@ function mods(s, x) {
     (x.bonus || 0) +
     (x.ship || 0) +
     (x.planes || 0) * (["city", "plain", "island"].includes(ter) ? 2 : 1) +
-    (!supply(s, d.s).has(i) && d.s < 3 ? 2 : 0) -
+    (!supply(s, d.s).has(i) && d.s <= 3 ? 2 : 0) -
     (h == 1 && !a.n && Z(from) != Z(i) && s.sc != 2 ? 1 : 0) +
     (s.perm.C32 && a.a && h == 2 && num(a) >= 2 * num(d) ? 1 : 0) -
     (x.sea && h == 2 && !s.perm.freeSea ? 2 : 0) -
@@ -1370,7 +1372,7 @@ function mods(s, x) {
     (s.river && h == 2 && roads[edge(from, i)]?.startsWith("yangtze") ? 2 : 0) +
     (s.perm.C19 && d.s == 1 && i == 51 ? 3 : 0) +
     +!!(s.perm.W30 && d.s == 2 && [1, 2].includes(Z(i)) && N[i].base_area) +
-    (!x.supplied && h < 3 ? 2 : 0);
+    (!x.supplied && h <= 3 ? 2 : 0);
   return [ad, def];
 }
 function retreat(s, x, att = false) {
@@ -1405,7 +1407,8 @@ function battle(s, x) {
   s.bat = x;
   x.dr = [0, 0, 0, 0, 0];
   x.played = {};
-  x.supplied = h >= 3 || supply(s, h).has(from);
+  x.supplied =
+    h == 4 || (h == 3 && (!from || N[i].port || !land[i].includes(from))) || supply(s, h).has(from);
   x.total = num(b) + num(d);
   x.double = num(b) >= 2 * num(d);
   x.dead = [];
