@@ -1395,3 +1395,132 @@ dialog::backdrop {
 .pieces button:hover {
   transform: scale(1.13);
 }
+
+/* The counter art keeps its printed ratings. The circular badge shows total SP. */
+.node.s5 {
+  --c: #6d665c;
+}
+.world.detailed .site-dot {
+  transform: scale(0.72);
+}
+.node.army .hit {
+  fill: transparent;
+  stroke: none;
+}
+.node.army .rim {
+  fill: #392f22;
+  stroke: #fff4d6;
+  stroke-width: 1.7;
+}
+.node.army.legal .rim {
+  fill: #ffc944;
+  stroke: #ab620e;
+  stroke-width: 3.5;
+}
+.node.army.selected .rim,
+.node.army:hover .rim {
+  fill: #ffe379;
+  stroke: #272315;
+  stroke-width: 4;
+}
+.node.army .stack-edge {
+  fill: var(--c);
+  stroke: #f5e9cf;
+  stroke-width: 1.7;
+}
+.node.army .base {
+  fill: var(--c);
+  stroke: none;
+}
+.node.army .total rect {
+  fill: var(--c);
+  stroke: #fff7de;
+  stroke-width: 2.4;
+}
+.node.army .count {
+  fill: white;
+  stroke: none;
+  font:
+    800 20px/1 system-ui,
+    sans-serif;
+  letter-spacing: -0.6px;
+}
+.node.army .caption {
+  fill: white;
+  stroke: none;
+  font-size: 14px;
+}
+.node.army .town {
+  font-size: 17px;
+  stroke-width: 4.5px;
+}
+.node.army .facility {
+  font-size: 14px;
+}
+.overview .army .total rect,
+.overview .army .total text {
+  transform: scale(1.35);
+}
+.overview .army .facility {
+  display: none;
+}
+
+.officers {
+  position: absolute;
+  left: 9px;
+  z-index: 4;
+  background: #112522f7;
+  color: var(--paper);
+  border: 1px solid #bca26e;
+  border-radius: 7px;
+  box-shadow: 0 4px 14px #221b1245;
+  width: max-content;
+  max-width: calc(100% - 76px);
+}
+.officer-head,
+.officer-list {
+  display: flex;
+  align-items: center;
+}
+.officer-head {
+  justify-content: space-between;
+  padding-left: 9px;
+  font-size: 14px;
+}
+.officer-head button {
+  border: 0;
+  padding: 0 8px;
+  line-height: 30px;
+  font-size: 22px;
+}
+.officer-list {
+  gap: 5px;
+  overflow: auto;
+  padding: 0 7px 6px;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.officer-list button {
+  flex: none;
+  padding: 2px 3px;
+  font-size: 14px;
+  line-height: 20px;
+  border-color: transparent;
+}
+.officer-list img {
+  display: block;
+  width: 53px;
+  height: 53px;
+  margin: auto;
+}
+.officer-list .chief {
+  border-color: #fbd47c;
+  color: #ffe3a3;
+  background: #eec16b20;
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .officer-list img {
+    width: 39px;
+    height: 39px;
+  }
+}

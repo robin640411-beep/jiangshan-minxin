@@ -191,7 +191,7 @@ const intro = [
 function guide() {
   modal(
     "指揮官指南",
-    "<p>先選劇本，再選擇國府、中共或同機雙人。遊戲自動記錄每一步，隨時可以離開。</p>" +
+    "<p>先選劇本，再選擇國府、中共或同機雙人。遊戲自動記錄每一步，隨時可以離開。</p><p>兵力圖層顯示主官或部隊算子，圓形數字是全格兵力。疊邊代表還有其他將領，金色旗帶代表兵團。點算子展開全體將領，金框標出主官。兩指或滾輪可放大。</p>" +
       [
         "首回合可免費調動 4 SP。先點出發地，再點目的地，或選「完成調動」直接發牌。艦隊也可以維持原駐地。",
         "點下方手牌，選擇事件或行動。行動點（OC）至少等於主官星級才能啟動。使用敵方牌的行動點不會觸發敵方事件。",
@@ -355,7 +355,7 @@ function start(state) {
   persist();
   render();
   bindMap();
-  focus(sc == 1 ? 59 : sc == 2 ? 30 : 34);
+  focus(sc == 1 ? 63 : sc == 2 ? 41 : 30);
   schedule();
 }
 const x = (i) => ((N[i].u - 298) * 1450) / 700,
@@ -368,13 +368,15 @@ function transform() {
   if (!m) return;
   dx = Math.min(m.clientWidth * 0.76, Math.max(m.clientWidth * 0.24 - 1450 * zoom, dx));
   dy = Math.min(m.clientHeight * 0.76, Math.max(m.clientHeight * 0.24 - 1470 * zoom, dy));
+  $(".world").classList.toggle("detailed", zoom >= 1.15);
+  $(".world").classList.toggle("overview", zoom < 0.8);
   $(".world").style.transform = "translate(" + dx + "px," + dy + "px) scale(" + zoom + ")";
 }
 function focus(i, reset = true) {
   let m = $(".map");
   if (!m) return;
   fit = false;
-  if (reset) zoom = m.clientWidth < 660 ? 1.05 : Math.max(0.86, Math.min(1.3, m.clientWidth / 1060));
+  if (reset) zoom = m.clientWidth < 660 ? 1.55 : Math.max(1.45, Math.min(1.75, m.clientWidth / 670));
   dx = m.clientWidth / 2 - x(i) * zoom;
   dy = m.clientHeight / 2 - y(i) * zoom;
   transform();
@@ -383,7 +385,7 @@ function scale(v, a, b) {
   let m = $(".map");
   a ??= m.clientWidth / 2;
   b ??= m.clientHeight / 2;
-  let k = Math.max(0.2, Math.min(2.3, zoom * v));
+  let k = Math.max(0.14, Math.min(3.6, zoom * v));
   dx = a - ((a - dx) * k) / zoom;
   dy = b - ((b - dy) * k) / zoom;
   zoom = k;
@@ -418,6 +420,7 @@ function bindMap() {
       r = m.getBoundingClientRect();
     if (!drag && Math.hypot(a - last[0], b - last[1]) < 5) return;
     drag = true;
+    $(".officers")?.remove();
     dx += a - last[0];
     dy += b - last[1];
     if (c && last[2]) scale(c / last[2], a - r.left, b - r.top);
@@ -429,6 +432,8 @@ function bindMap() {
     p.delete(e.pointerId);
     if (p.size) last = center();
     if (!drag && !p.size && e.type == "pointerup") {
+      const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-city]");
+      if (hit) return select(+hit.dataset.city);
       let r = m.getBoundingClientRect(),
         dist = (i) =>
           Math.hypot(x(i) * zoom + dx - e.clientX + r.left, y(i) * zoom + dy - e.clientY + r.top + 5),
@@ -437,6 +442,56 @@ function bindMap() {
     }
   };
 }
+// Keep the original city positions and route endpoints. Use the physical counter's
+// current side for the commander and a separate, always visible total for the stack.
+function unitCounter(b) {
+  if (b.n) return [b.s == 3 ? 243 : b.s == 2 ? 205 : 141, b.s == 3 ? "日軍" : b.s == 2 ? "紅軍" : "中央軍"];
+  if (b.g) return [177, b.s == 5 ? "受降軍" : "地方軍"];
+  return [235, "游擊隊"];
+}
+function counterNode(i, flag, target) {
+  const b = s.b[i],
+    n = sp(s, i),
+    g = E.boss(s, b),
+    more = b.l.length - 1;
+  const [tile, unit] = unitCounter(b);
+  const title = g ? L[g].name : unit,
+    label = [name(i), side[b.s], title, more > 0 ? "另有" + more + "名將領" : "", n + " 兵力"]
+      .filter(Boolean)
+      .join(" ");
+  const art = g
+    ? `<image class="commander" x="-27" y="-27" width="54" height="54" href="${portrait(g, s.flip[g])}"/>`
+    : `<use class="troops" x="-27" y="-27" width="54" height="54" href="#unit-${tile}"/>`;
+  const bx = g ? 39 : -20,
+    by = g ? 14 : 12;
+  const len = Array.from(title).length;
+  return `<g data-city="${i}" class="node army s${b.s}${target ? " legal" : ""}${chosen == i ? " selected" : ""}"
+    transform="translate(${x(i)} ${y(i)}) scale(.625)" aria-label="${label}">
+    <title>${label}</title>
+    <rect class="hit" x="-32" y="-50" width="64" height="96"/>
+    <rect class="rim" x="-31" y="-31" width="62" height="76" rx="6"/>
+    ${more > 0 ? `<rect class="stack-edge" x="-35" y="-24" width="53" height="53" rx="4"/><rect class="stack-edge" x="-32" y="-26" width="53" height="53" rx="4"/>` : ""}
+    <rect class="base" x="-28" y="-28" width="56" height="71" rx="4"/>
+    ${art}
+    <text class="caption" y="40" ${len > 3 ? 'textLength="53" lengthAdjust="spacingAndGlyphs"' : ""}>${title}</text>
+    <text class="town" y="-36">${N[i].short_name}</text>
+    ${flag ? `<text class="facility" x="37" y="-12">${flag}</text>` : ""}
+    ${b.a ? '<path stroke="#614512" stroke-width="1.3" fill="#ffd575" d="M-35 -26h11v17l-5.5 -4-5.5 4z"/>' : ""}
+    <g class="total" transform="translate(${bx} ${by})">
+      <rect x="-15" y="-15" width="30" height="30" rx="15"/>
+      <text class="count" y="7">${n}</text>
+    </g>
+  </g>`;
+}
+const troopSymbols = [141, 177, 205, 235, 243]
+  .map((tile) => {
+    const idx = tile - 141;
+    return `<symbol id="unit-${tile}" viewBox="${(idx % 10) * 120} ${Math.floor(idx / 10) * 120} 120 120" overflow="hidden">
+     <image href="art/counters-2-front.webp" width="1200" height="1680"/>
+  </symbol>`;
+  })
+  .join("");
+
 function mapDraw() {
   let t = s.q[0],
     h = turn(),
@@ -508,14 +563,17 @@ function mapDraw() {
                 ? ["反", "割", "附", "義"][s.stance[Z(i)] + 1]
                 : n || "",
         flag = s.spy[i] ? "◆" : s.fort[i] ? "▰" : pt.airport ? "✧" : pt.port ? "⚓" : "";
+      if (layer === 0 && n) return counterNode(i, flag, targets.has(i));
       return (
-        '<g class="node s' +
+        '<g data-city="' +
+        i +
+        '" class="node s' +
         v +
         '" transform="translate(' +
         x(i) +
         " " +
         y(i) +
-        ')"><title>' +
+        ')"><g class="site-dot"><title>' +
         pt.name +
         " " +
         side[v] +
@@ -543,15 +601,19 @@ function mapDraw() {
         "</text>" +
         (flag ? '<text style="font-size:13px" x="' + (mark ? 25 : 13) + '" y="6">' + flag + "</text>" : "") +
         (b.a ? '<path fill="#ffcd61" stroke="#493719" d="M-5 11h10v6H-5z"/>' : "") +
-        "</g>"
+        "</g></g>"
       );
     })
     .join("");
   $(".world").innerHTML =
-    '<div class="terrain"><img src="terrain.jpg"></div><svg viewBox="0 0 1450 1470"><defs><marker id="arrow" markerWidth="6" markerHeight="6" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6" fill="#ad461e"/></marker></defs>' +
+    '<div class="terrain"><img src="terrain.jpg"></div><svg viewBox="0 0 1450 1470"><defs><marker id="arrow" markerWidth="6" markerHeight="6" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6" fill="#ad461e"/></marker>' +
+    troopSymbols +
+    "</defs>" +
     roads +
     nodes +
     "</svg>";
+  $(".officers")?.remove();
+  if (!layer && chosen && s.b[chosen].l.length > 1) showOfficers(chosen);
   $(".layers").innerHTML = [
     "兵力",
     "省控",
@@ -590,6 +652,36 @@ function filtered() {
       (!filter || a.act == filter) &&
       (!origin || (t.k == "leader" ? a.from : a.i) == origin),
   );
+}
+function showOfficers(i) {
+  const b = s.b[i],
+    chief = E.boss(s, b),
+    map = $(".map");
+  const row = document.createElement("section");
+  row.className = "officers";
+  row.setAttribute("aria-label", name(i) + "將領");
+  row.innerHTML =
+    `<div class="officer-head"><strong>${name(i)}　${sp(s, i)} 兵力</strong>${btn("hideOfficers", "×", "", "收起將領")}</div><div class="officer-list">` +
+    [chief, ...b.l.filter((id) => id !== chief)]
+      .map((id) =>
+        btn(
+          "general:" + id,
+          `<img src="${portrait(id, s.flip[id])}" alt="">${L[id].name}`,
+          id === chief ? "chief" : "",
+          (id === chief ? "主官 " : "") + L[id].name,
+        ),
+      )
+      .join("") +
+    "</div>";
+  // Use a sibling of the drag surface so a swipe can scroll the officer list independently.
+  map.after(row);
+  row.style.maxWidth = map.clientWidth - 76 + "px";
+  row.style.bottom = $(".battlefield").clientHeight - map.clientHeight + 8 + "px";
+  if (y(i) * zoom + dy > map.clientHeight - 172 && map.clientHeight >= 320) {
+    if (map.clientHeight >= 385) row.style.maxWidth = map.clientWidth - 18 + "px";
+    row.style.top = "49px";
+    row.style.bottom = "auto";
+  }
 }
 function select(i) {
   let t = s.q[0];
@@ -694,6 +786,7 @@ function detail(i) {
     "　" +
     (supply(s, h || turn()).has(i) ? "補給正常" : "斷補") +
     "</small><p>" +
+    (sp(s, i) ? "<b>總兵力 " + sp(s, i) + "</b>　" : "") +
     (b.a ? "第 " + b.a + " 兵團　" : "") +
     (b.n ? b.n + " 正規　" : "") +
     (b.g ? b.g + " 灰軍　" : "") +
@@ -902,7 +995,6 @@ function render() {
     tool("book", "規則書") +
     tool("save", "存檔") +
     "</div>";
-  mapDraw();
   $(".side").innerHTML =
     '<div class="banner"><div class="between"><b>' +
     lab(h) +
@@ -931,6 +1023,7 @@ function render() {
     $(".strip .hand").innerHTML = "";
     $(".sideinner").innerHTML = "";
   }
+  mapDraw();
 }
 function report() {
   let r = s.report;
@@ -1149,6 +1242,7 @@ function doAction(a) {
 function command(k) {
   let [cmd, arg] = k.split(":"),
     n = +arg;
+  if (cmd == "hideOfficers") return $(".officers")?.remove();
   if (cmd == "close") return dismiss();
   if (cmd == "guide") return guide();
   if (cmd == "book") return book();
@@ -1264,14 +1358,17 @@ function command(k) {
     );
   if (k == "report") return report();
   if (k == "unlock") {
+    const firstReveal = !view;
     lock = false;
     view = turn();
     dismiss();
     render();
+    if (firstReveal) focus(s.bat?.i || s.q[0]?.i || (sc == 1 ? 63 : sc == 2 ? 41 : 30));
     return schedule();
   }
   if (k == "plus" || k == "minus") return scale(k == "plus" ? 1.25 : 0.8);
   if (k == "fit") {
+    $(".officers")?.remove();
     let m = $(".map");
     zoom = Math.min(m.clientWidth / 1390, m.clientHeight / 1490);
     dx = (m.clientWidth - 1370 * zoom) / 2;
@@ -1339,5 +1436,11 @@ document.addEventListener("click", (e) => {
   let b = e.target.closest("[data-do]");
   if (b) command(b.dataset.do);
 });
-window.onresize = transform;
+window.onresize = () => {
+  transform();
+  if ($(".officers")) {
+    $(".officers").remove();
+    showOfficers(chosen);
+  }
+};
 lobby();
