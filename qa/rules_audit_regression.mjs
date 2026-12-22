@@ -419,6 +419,14 @@ check("IJA port feeders advance along axis and already-held ports push forward o
   s3.b[20] = { s: 2, n: 0, g: 0, u: 2, l: ["C05"], a: 0, e: 0 };
   const opts = E.moves(s3, { h: 2, i: 20, mp: 4, path: [20] });
   assert.ok(!opts.some((o) => o.j === 17 && o.cmd === "step"), "Guerrilla stack must not enter surrender garrison (s==5)");
+
+  // Multi-front coordinated push + early-war firepower DRM (+2 in T1-T3, +1 in T4-T5, 0 in T6+)
+  const s4 = E.createGame(2, 0, 153);
+  s4.t = 1;
+  const [am1] = E.mods(s4, { i: 19, from: 18, h: 3, b: { s: 3, n: 6, g: 0, u: 0, l: ["J04"], a: 1, e: 0 }, supplied: true });
+  s4.t = 6;
+  const [am6] = E.mods(s4, { i: 19, from: 18, h: 3, b: { s: 3, n: 6, g: 0, u: 0, l: ["J04"], a: 1, e: 0 }, supplied: true });
+  assert.equal(am1 - am6, 2, "IJA must have +2 early-war firepower advantage in T1-T3 compared to T6+");
 });
 
 console.log(`ALL ${passed} RULES AUDIT REGRESSION TESTS PASSED!`);

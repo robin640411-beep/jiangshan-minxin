@@ -137,8 +137,8 @@ const setup = [
     [82, 4, 0, 2, 0, "W24"],
   ],
   [
-    [18, 3, 5, 0, 0, "J04"],
-    [10, 3, 4, 0, 0, "J16"],
+    [18, 3, 7, 0, 0, "J04", 1],
+    [10, 3, 5, 0, 0, "J16"],
     [12, 3, 3],
     [41, 1, 4, 0, 0, "K01 K02-", 0, 1],
     [42, 1, 5, 0, 0, "K03 K04 W12- K12", 1, 0, 1],
@@ -1537,6 +1537,7 @@ function mods(s, x) {
     +(v.e == 1) +
     (s.perm.E26 && tag(s, v, "政委") ? 1 : 0) +
     naval(v) +
+    (v.s == 3 && s.sc == 2 ? (s.t <= 3 ? 2 : s.t <= 5 ? 1 : 0) : 0) +
     (v.s == 3 && v == d && s.perm.J28 ? -1 : 0) +
     (x.dr?.[v.s] || 0);
   let ad =
@@ -3457,7 +3458,7 @@ function ijaFindAdvance(s, axisId, subOnly = false, onlyFrom = 0) {
   }
   return best;
 }
-function ijaRunAdvance(s, id, k, c, planes, onlyFrom = 0) {
+function ijaRunAdvance(s, id, k, c, planes, onlyFrom = 0, silentReveal = false) {
   let move = ijaFindAdvance(s, c.axis_id, !!c.sub_only, onlyFrom);
   if (!move) return null;
   let { u, v } = move;
@@ -3496,7 +3497,8 @@ function ijaRunAdvance(s, id, k, c, planes, onlyFrom = 0) {
         let sup2 = supply(s, 3).has(u2);
         let msg2 = msg + "，乘勝再推" + name(v2) + "（" + m2.n + " SP）";
         log(s, "日軍乘勝自" + name(u2) + "推進至" + name(v2) + "（" + m2.n + " SP）");
-        setAiReveal(s, id, { at: v2, from: u2, army: m2.a, leaders: [...m2.l], summary: msg2 });
+        if (!silentReveal) setAiReveal(s, id, { at: v2, from: u2, army: m2.a, leaders: [...m2.l], summary: msg2 });
+        else if (s.aiReveal?.id == id) s.aiReveal.summary += " ｜ 協同推進：" + msg2;
         if (!s.b[v2].s || s.b[v2].s == 3) {
           mergeIja(s, v2, m2);
           s.f[v2] = 3;
@@ -3517,10 +3519,12 @@ function ijaRunAdvance(s, id, k, c, planes, onlyFrom = 0) {
         return true;
       }
     }
-    setAiReveal(s, id, { at: v, from: u, army: s.b[v].a, leaders: [...s.b[v].l], summary: msg });
+    if (!silentReveal) setAiReveal(s, id, { at: v, from: u, army: s.b[v].a, leaders: [...s.b[v].l], summary: msg });
+    else if (s.aiReveal?.id == id) s.aiReveal.summary += " ｜ 協同推進：" + msg;
     return true;
   } else {
-    setAiReveal(s, id, { at: v, from: u, army: moving.a, leaders: [...moving.l], summary: msg });
+    if (!silentReveal) setAiReveal(s, id, { at: v, from: u, army: moving.a, leaders: [...moving.l], summary: msg });
+    else if (s.aiReveal?.id == id) s.aiReveal.summary += " ｜ 協同推進：" + msg;
     battle(s, {
       h: 3,
       i: v,
@@ -3533,6 +3537,24 @@ function ijaRunAdvance(s, id, k, c, planes, onlyFrom = 0) {
     });
     return true;
   }
+}
+function ijaSecondaryPush(s, t) {
+  if (s.end || s.bat) return;
+  let axes = [1, 2, 3, 4].filter((a) => a != t.skipAxis);
+  let best = null;
+  for (let ax of axes) {
+    let mv = ijaFindAdvance(s, ax, false, 0);
+    if (!mv) continue;
+    if (mv.hasChinese && sp(s, mv.u) <= 4 && sp(s, mv.v) >= sp(s, mv.u) * 2) continue;
+    if (!best || mv.score > best.mv.score) best = { ax, mv };
+  }
+  if (!best && t.skipAxis) {
+    let mv = ijaFindAdvance(s, t.skipAxis, false, 0);
+    if (mv && !(mv.hasChinese && sp(s, mv.u) <= 4 && sp(s, mv.v) >= sp(s, mv.u) * 2))
+      best = { ax: t.skipAxis, mv };
+  }
+  if (!best) return;
+  ijaRunAdvance(s, t.id, +t.id.slice(1), { axis_id: best.ax, bonus: 0 }, 0, 0, true);
 }
 function setAiReveal(s, id, info = {}) {
   s.aiReveal = {
@@ -3591,9 +3613,10 @@ function japan(s, id) {
       s.perm.burma = !s.perm.W10;
       inflation(s, 1);
       s.ja = Math.min(3, s.ja + 1);
-      let msg = "日軍切斷滇緬公路（通膨 +1）並補充航空隊（日機 " + s.ja + "）";
+      let msg = "日軍切斷滇緬公路（通膨 +1）並補充航空隊（日機 " + s.ja + "），各線方面軍同步推進";
       log(s, msg);
       setAiReveal(s, id, { at: 90, summary: msg });
+      push(s, { k: "ijaPush", id, skipAxis: 0 });
       return;
     }
     if (c.effect == "pacific" || k == 28) {
@@ -3649,6 +3672,7 @@ function japan(s, id) {
       } else msg = "國軍空軍全數攔截日機 " + a + " 枚，空襲遭擊退！";
     }
     setAiReveal(s, id, { at: c.target == "chongqing" ? 86 : s.temp.closed || 51, summary: msg });
+    push(s, { k: "ijaPush", id, skipAxis: 0 });
     return;
   }
   let planes = s.ja && c.air && inter != "W39" ? Math.min(s.ja, c.air) : 0;
@@ -3668,6 +3692,8 @@ function japan(s, id) {
       s.perm.half = 0;
     }
     let alreadyIja = s.b[c.port]?.s == 3;
+    // Queue coordinated front-line advance AFTER landing/reinforcement resolves!
+    push(s, { k: "ijaPush", id, skipAxis: 0 });
     let res = ijaDeploy(s, c.port, spVal, c.draw_leaders || 1, !!c.army, {
       planes,
       ship: !!c.ship,
@@ -3701,11 +3727,12 @@ function japan(s, id) {
         (u) => (s.b[u].a ? 40 : 0) + sp(s, u) * 3 - distance[u][target] * 8,
       );
     if (target && from) {
-      let leave = sp(s, from) >= 4 && (N[from].terrain == "city" || N[from].rail_hub || N[from].port) ? 1 : 0;
+      let leave = sp(s, from) >= 5 && (N[from].terrain == "city" || N[from].rail_hub || N[from].port) ? 1 : 0;
       let moving = take(s, s.b[from], sp(s, from) - leave);
       let sup = supply(s, 3).has(from);
       let msg = "日軍由" + name(from) + "出動 " + moving.n + " SP 掃蕩" + name(target);
       setAiReveal(s, id, { at: target, from, army: moving.a, leaders: [...moving.l], summary: msg });
+      push(s, { k: "ijaPush", id, skipAxis: 0 });
       if (!sp(s, target)) {
         mergeIja(s, target, moving);
         s.f[target] = 3;
@@ -3715,12 +3742,13 @@ function japan(s, id) {
       }
       return;
     }
-    // Fallback if no local IJA sweep force available: reinforce coastal hub!
+    // Fallback if no local IJA sweep force available: reinforce coastal hub + push front!
+    push(s, { k: "ijaPush", id, skipAxis: 0 });
     let res = ijaDeploy(s, c.port || 19, c.strength || 4, 1, false, { planes, ship: true, card: k });
     setAiReveal(s, id, res);
     return;
   }
-  // 6. Axis Advance Cards (12 cards: march strongest Army/stack along printed axis, OR emergency port landing!)
+  // 6. Axis Advance Cards (12 cards: march strongest Army/stack along printed axis + coordinated 2nd front push!)
   if (c.kind == "advance") {
     if (s.temp.W14 && c.axis_id == 2) {
       s.temp.W14 = 0;
@@ -3728,6 +3756,8 @@ function japan(s, id) {
       setAiReveal(s, id, { at: 41, summary: "遭《長江要塞封鎖》阻滯，日軍本輪停進" });
       return;
     }
+    // Queue coordinated push on another active front after main axis action resolves!
+    push(s, { k: "ijaPush", id, skipAxis: c.axis_id });
     if (ijaRunAdvance(s, id, k, c, planes)) return;
     let res = ijaDeploy(s, c.port, c.strength || 4, 1, false, {
       planes,
@@ -3888,6 +3918,9 @@ function run(s) {
       case "auto":
         if (t.id.startsWith("WA")) warlord(s, t.id);
         else japan(s, t.id);
+        break;
+      case "ijaPush":
+        ijaSecondaryPush(s, t);
         break;
       case "advance":
         capital(s);
