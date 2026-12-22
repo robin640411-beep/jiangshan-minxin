@@ -1612,16 +1612,28 @@ function showAiReveal(resumeAfter = false) {
         .join("") +
       "</div>"
     : "";
+  const isWarlord = r.h === 4;
+  const cardBody = isWarlord
+    ? ["割據", "反蔣", "附蔣", "備援"]
+        .map(
+          (x, i) =>
+            "<strong>" + x + "</strong>：" + [c.neutral_act, c.anti_chiang, c.pro_chiang, c.fallback][i],
+        )
+        .filter((x) => !x.endsWith("undefined"))
+        .join("<br>")
+    : c.text || "";
   modal(
-    "日軍翻牌 · " + r.id + " " + c.title,
+    (isWarlord ? "軍閥翻牌 · " : "日軍翻牌 · ") + r.id + " " + c.title,
     '<div class="airev-wrap">' +
       '<div class="airev-tag">' +
-      dot(3) +
+      dot(r.h || 3) +
       "<span>第 " +
       r.turn +
       " 回合 · 第 " +
       r.round +
-      " 輪末（本輪出牌結束，翻開日軍卡）</span></div>" +
+      " 輪末（本輪出牌結束，翻開" +
+      (isWarlord ? "軍閥風雲卡" : "日軍卡") +
+      "）</span></div>" +
       '<div class="airev-main">' +
       '<img class="airev-card" src="' +
       cardImg(r.id) +
@@ -1635,13 +1647,13 @@ function showAiReveal(resumeAfter = false) {
       (r.army ? '<div class="airev-army">★ 日軍第 ' + r.army + " 方面軍編制</div>" : "") +
       gensHtml +
       '<p class="airev-text">' +
-      (c.text || "") +
+      cardBody +
       "</p>" +
-      '<div class="airev-meta">日軍牌庫餘 ' +
-      s.ai.length +
-      " 張（抽空重洗） · 日軍將領杯餘 " +
-      (s.cup?.[3]?.length || 0) +
-      " 名</div>" +
+      '<div class="airev-meta">' +
+      (isWarlord
+        ? "軍閥牌庫餘 " + s.ai.length + " 張（抽空重洗）"
+        : "日軍牌庫餘 " + s.ai.length + " 張（抽空重洗） · 日軍將領杯餘 " + (s.cup?.[3]?.length || 0) + " 名") +
+      "</div>" +
       "</div></div>" +
       btn("close", s.report && latest < s.report.seq ? "進入會戰" : "繼續", "primary wide") +
       "</div>",

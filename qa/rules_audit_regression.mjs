@@ -335,6 +335,13 @@ check("Scenario II flips 1 IJA card every round (including T3 R1) and reshuffles
   sSolo.q = [];
   E.round(sSolo);
   assert.ok(sSolo.q.some((x) => x.k === "after"), "Solo-side round when opponent is out of cards MUST still schedule after() IJA flip");
+  // Also verify Scenario I flips 1 Warlord card EVERY round (including T1 R1!) and sets aiReveal
+  const sW1 = E.createGame(1, 0, 127);
+  sW1.t = 1;
+  sW1.r = 1;
+  sW1.q = [];
+  E.after(sW1);
+  assert.ok(sW1.q.some((x) => x.k === "auto" && x.id.startsWith("WA")), "Scenario I T1 R1 must flip a Warlord AI card every round");
 });
 
 // 20. Color-Die General Casualty Rule (6+6 = Killed permanently, 6+other = Wounded, Army Subordinate Shield, Anti-suicide)

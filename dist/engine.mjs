@@ -709,12 +709,7 @@ function round(s) {
   push(s, ...[first, 3 - first].map((h) => ({ k: "play", h })), { k: "after" });
 }
 function after(s) {
-  let flip =
-    s.sc == 1
-      ? s.t >= 3 && s.t <= 5
-        ? s.r <= 6
-        : [2, 4, 6].includes(s.r)
-      : s.sc == 2 && !(s.t == 8 && s.r >= 7);
+  let flip = s.sc == 1 || (s.sc == 2 && !(s.t == 8 && s.r >= 7));
   push(s, { k: "advance" });
   if (!flip) return;
   if (s.sc == 2 && s.t == 8 && s.r == 6) {
@@ -728,7 +723,7 @@ function after(s) {
   }
   if (!s.ai.length) {
     s.ai = shuffle(s, s.used.splice(0));
-    if (s.sc == 2 && s.ai.length) log(s, "日軍牌庫抽空，重新洗牌循環");
+    if (s.ai.length) log(s, (s.sc == 1 ? "軍閥" : "日軍") + "牌庫抽空，重新洗牌循環");
   }
   let id = s.ai.shift();
   if (!id) return;
@@ -3124,6 +3119,18 @@ function warlord(s, id) {
     s.temp["safe" + z] = 1;
     v = -1;
   }
+  let stanceLbl = ["反蔣通電", "割據中立", "附蔣親藍", "起義轉紅"][v + 1] || "割據中立",
+    stanceText = [c.anti_chiang, c.neutral_act, c.pro_chiang, c.fallback][v + 1] || c.neutral_act || c.title;
+  setAiReveal(s, id, {
+    h: 4,
+    at: i || 0,
+    summary:
+      (c.region || "地方軍閥") +
+      "【" +
+      stanceLbl +
+      "】" +
+      (cancel ? "（遭《銀彈瓦解》取消進攻）" : stanceText),
+  });
   if (v == 2) {
     let dest = [0, 34, 82, 84, 69, 22, 69, 84, 82, 22, 1, 69, 84, 61, 34, 22, 82, 69, 82, 82, 84, 22, 69, 84][
       k
@@ -3424,7 +3431,7 @@ function ijaFindAdvance(s, axisId, subOnly = false) {
 function setAiReveal(s, id, info = {}) {
   s.aiReveal = {
     id,
-    h: 3,
+    h: info.h || 3,
     turn: s.t,
     round: s.r,
     seq: s.serial,
