@@ -84,6 +84,7 @@ let s = null,
   worker = null,
   job = 0,
   toastTimer,
+  battleTimers = [],
   busy = false,
   paused = false,
   lock = false,
@@ -202,12 +203,15 @@ function modal(title, html, hold = false) {
 }
 function dismiss() {
   if (lock) return;
+  battleTimers.forEach(clearTimeout);
+  battleTimers = [];
   dialog.close();
   dialog.innerHTML = "";
-  if (panel == "paused") {
+  if (panel == "paused" || panel == "battle") {
     paused = false;
+    let wasBattle = panel == "battle";
     panel = "";
-    schedule();
+    if (!wasBattle || !watching()) schedule();
   }
 }
 dialog.oncancel = (e) => {
@@ -1370,6 +1374,7 @@ function commitWatch(index) {
     $(".side").scrollTop = 0;
     if (e.at && !fit) followWatch(e);
     persist();
+    if (s.report && latest < s.report.seq && !dialog.open) report();
   } catch (err) {
     console.error(err);
     s = E.loadGame(saved);
@@ -1443,38 +1448,172 @@ function render() {
   mapDraw();
   transform();
 }
-function report() {
+function unitArt(h, guerrilla, gray) {
+  let tile = h == 3 ? 243 : h == 4 || (h == 1 && gray) ? 177 : h == 2 ? (guerrilla ? 235 : 205) : 141;
+  return "art/a1/unit-" + tile + ".webp";
+}
+function fmtDrm(v) {
+  return (v >= 0 ? "+" : "−") + Math.abs(v);
+}
+function report(resumeAfter = false) {
   let r = s.report;
   if (!r) return;
   latest = r.seq;
+  battleTimers.forEach(clearTimeout);
+  battleTimers = [];
+  if (resumeAfter) panel = "battle";
+  const scaleText = r.over
+    ? "10:1 平原輾壓"
+    : r.total >= 20
+      ? "大型會戰"
+      : r.total >= 6
+        ? "中型戰鬥"
+        : "小型戰鬥";
+  const sides = [
+    {
+      role: "進攻方",
+      cls: "att",
+      h: r.h,
+      boss: r.attBoss,
+      flip: r.attFlip,
+      sub: r.attSub || 0,
+      sp: r.attSp ?? Math.max(1, r.total - (r.defSp || 1)),
+      loss: r.al,
+      drm: r.mods?.[0] ?? 0,
+      dice: r.dice?.[0] || null,
+      sum: r.A,
+      won: r.winner === r.h,
+      art: r.attBoss ? portrait(r.attBoss, r.attFlip) : unitArt(r.h, r.attGuerrilla, r.attGray),
+      gName: r.attBoss ? L[r.attBoss].name : r.attGuerrilla ? "敵後游擊隊" : "無將領部隊",
+    },
+    {
+      role: "防禦方",
+      cls: "def",
+      h: r.v,
+      boss: r.defBoss,
+      flip: r.defFlip,
+      sub: r.defSub || 0,
+      sp: r.defSp ?? Math.max(1, r.total - (r.attSp || 1)),
+      loss: r.dl,
+      drm: r.mods?.[1] ?? 0,
+      dice: r.dice?.[1] || null,
+      sum: r.B,
+      won: r.winner === r.v,
+      art: r.defBoss ? portrait(r.defBoss, r.defFlip) : unitArt(r.v, r.defGuerrilla, r.defGray),
+      gName: r.defBoss ? L[r.defBoss].name : r.defGuerrilla ? "敵後游擊隊" : "無將領部隊",
+    },
+  ];
+  const fighterCard = (u) =>
+    '<div class="clash-unit ' +
+    u.cls +
+    " f" +
+    u.h +
+    (u.loss > 0 ? " has-loss" : "") +
+    (u.won ? " is-win" : "") +
+    '">' +
+    '<div class="clash-role">' +
+    lab(u.h) +
+    " · " +
+    u.role +
+    "</div>" +
+    '<div class="clash-avatar-wrap">' +
+    '<img class="clash-avatar" alt="" src="' +
+    u.art +
+    '">' +
+    (u.loss > 0 ? '<div class="clash-dmg" aria-label="傷亡 ' + u.loss + ' SP">−' + u.loss + "</div>" : "") +
+    '<div class="clash-win-badge">勝</div>' +
+    "</div>" +
+    '<div class="clash-name">' +
+    u.gName +
+    (u.sub ? " <small>+" + u.sub + " 副將</small>" : "") +
+    "</div>" +
+    '<div class="clash-sp">兵力 <b>' +
+    u.sp +
+    " SP</b></div>" +
+    "</div>";
+
+  const diceBox = (u) =>
+    '<div class="clash-res-side f' +
+    u.h +
+    (u.won ? " is-win" : "") +
+    '">' +
+    '<div class="clash-res-head">' +
+    dot(u.h) +
+    "<span>" +
+    u.role +
+    "</span>" +
+    (u.won ? '<b class="clash-res-win">勝利</b>' : "") +
+    "</div>" +
+    (u.dice
+      ? '<div class="clash-dice-row">' +
+        '<span class="die-pip die-c' +
+        u.h +
+        '">' +
+        u.dice[0] +
+        '</span><span class="die-plus">+</span><span class="die-pip die-w">' +
+        u.dice[1] +
+        '</span><span class="die-eq">修正 ' +
+        fmtDrm(u.drm) +
+        " = <b>" +
+        u.sum +
+        "</b></span></div>"
+      : '<div class="clash-dice-row"><span class="die-eq">10:1 直接輾壓（免擲骰）</span></div>') +
+    '<div class="clash-loss-line">傷亡：' +
+    (u.loss > 0 ? '<strong class="loss-num">−' + u.loss + " SP</strong>" : "<span>無傷亡（0 SP）</span>") +
+    "</div></div>";
+
   modal(
-    name(r.i) + "會戰 · " + side[r.winner] + "勝",
-    '<div class="ribbon">' +
-      [0, 1]
-        .map(
-          (j) =>
-            "<div>" +
-            lab(j ? r.v : r.h) +
-            " · " +
-            (j ? "防守" : "進攻") +
-            '<div class="dice">' +
-            r.dice[j].join(" + ") +
-            "</div>修正 " +
-            r.mods[j] +
-            "　合計 " +
-            (j ? r.B : r.A) +
-            "<p>戰損 " +
-            (j ? r.dl : r.al) +
-            " SP</p></div>",
-        )
-        .join("") +
-      "</div><p>投入 " +
+    name(r.i) + "會戰",
+    '<div class="clash-stage stage-faceoff" id="clashStage">' +
+      '<div class="clash-arena">' +
+      fighterCard(sides[0]) +
+      '<div class="clash-mid"><div class="clash-vs">VS</div><div class="clash-spark"></div></div>' +
+      fighterCard(sides[1]) +
+      "</div>" +
+      '<div class="clash-meta">' +
+      '<div class="clash-scale"><strong>' +
+      scaleText +
+      "</strong><span>總參戰兵力 " +
       r.total +
-      " SP · " +
-      (r.over ? "平原輾壓" : r.total >= 20 ? "大型會戰" : r.total >= 6 ? "中型戰鬥" : "小型戰鬥") +
-      "</p>" +
-      btn("crt", "戰鬥速查") +
-      btn("close", "繼續", "primary wide"),
+      " SP</span></div>" +
+      '<div class="clash-drm-bar">' +
+      "<span>進攻方 DRM <b>" +
+      fmtDrm(sides[0].drm) +
+      "</b></span>" +
+      "<span>防禦方 DRM <b>" +
+      fmtDrm(sides[1].drm) +
+      "</b></span>" +
+      "</div></div>" +
+      '<div class="clash-outcome">' +
+      '<div class="clash-res-grid">' +
+      diceBox(sides[0]) +
+      diceBox(sides[1]) +
+      "</div>" +
+      '<div class="clash-verdict">' +
+      dot(r.winner) +
+      "<strong>" +
+      side[r.winner] +
+      "獲勝</strong>　｜　攻損 " +
+      r.al +
+      " SP · 守損 " +
+      r.dl +
+      " SP</div>" +
+      "</div>" +
+      '<div class="clash-actions">' +
+      btn("crt", "戰鬥表") +
+      btn("close", "繼續", "primary wide") +
+      "</div></div>",
+  );
+  const stage = $("#clashStage");
+  if (!stage) return;
+  battleTimers.push(
+    setTimeout(() => {
+      stage.classList.remove("stage-faceoff");
+      stage.classList.add("stage-clash");
+    }, 620),
+    setTimeout(() => {
+      stage.classList.add("stage-result");
+    }, 1040),
   );
 }
 function stats() {
@@ -1567,6 +1706,10 @@ function schedule(step = false) {
     );
     return;
   }
+  if (!watching() && s.report && latest < s.report.seq && !dialog.open) {
+    report(true);
+    return;
+  }
   if (!mode && turn() != view) {
     let h = turn();
     modal(
@@ -1577,10 +1720,7 @@ function schedule(step = false) {
     );
     return;
   }
-  if (human()) {
-    if (s.report && latest < s.report.seq && !dialog.open) report();
-    return;
-  }
+  if (human()) return;
   if (watching() && s.watch?.pending) return commitWatch();
   busy = true;
   if (watching()) renderWatchBar();

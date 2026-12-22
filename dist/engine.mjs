@@ -1637,6 +1637,41 @@ function battle(s, x) {
     log(s, "戰前勸降：灰軍陣前起義轉紅 +" + defectors + " SP，中央軍繼續迎戰");
   }
   if (num(b) >= num(d) * 10 && ter == "plain" && !s.fort[i] && !d.u && !light(s, d)) {
+    let attSp = num(b),
+      defSp = num(d),
+      attBoss = boss(s, b) || "",
+      defBoss = boss(s, d) || "";
+    s.report = {
+      i,
+      h,
+      v: d.s,
+      A: 0,
+      B: 0,
+      al: 0,
+      dl: defSp,
+      win: true,
+      winner: h,
+      loser: d.s,
+      loserBoss: defBoss,
+      attSp,
+      defSp,
+      attBoss,
+      defBoss,
+      attFlip: attBoss ? !!s.flip[attBoss] : false,
+      defFlip: defBoss ? !!s.flip[defBoss] : false,
+      attSub: Math.max(0, b.l.length - 1),
+      defSub: Math.max(0, d.l.length - 1),
+      attGuerrilla: !!(b.u && !reg(b)),
+      defGuerrilla: !!(d.u && !reg(d)),
+      attGray: !!(b.g && !b.n),
+      defGray: !!(d.g && !d.n),
+      mods: [0, 0],
+      dice: null,
+      total: attSp + defSp,
+      over: true,
+      seq: s.serial,
+      turn: s.t,
+    };
     destroy(s, d);
     s.b[i] = b;
     if (h >= 3 || x.t?.flag) s.f[i] = h;
@@ -1772,6 +1807,8 @@ function resolve(s) {
   }
   if (win && al >= num(a) && s.fort[i] != 2) al = Math.max(0, num(a) - 1);
   if (!win && dl >= num(d) && s.fort[i] != 2) dl = Math.max(0, num(d) - 1);
+  let attBoss = boss(s, a) || "",
+    defBoss = boss(s, d) || "";
   x.res = {
     i,
     h,
@@ -1784,6 +1821,18 @@ function resolve(s) {
     winner,
     loser,
     loserBoss: boss(s, win ? d : a),
+    attSp: num(a),
+    defSp: num(d),
+    attBoss,
+    defBoss,
+    attFlip: attBoss ? !!s.flip[attBoss] : false,
+    defFlip: defBoss ? !!s.flip[defBoss] : false,
+    attSub: Math.max(0, a.l.length - 1),
+    defSub: Math.max(0, d.l.length - 1),
+    attGuerrilla: !!(a.u && !reg(a)),
+    defGuerrilla: !!(d.u && !reg(d)),
+    attGray: !!(a.g && !a.n),
+    defGray: !!(d.g && !d.n),
     mods: x.mods,
     dice: [x.a, x.d],
     total,
