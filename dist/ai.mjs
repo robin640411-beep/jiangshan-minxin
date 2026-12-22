@@ -398,21 +398,8 @@ function sample(view, h, random) {
   s.hand[3 - h] = cards.splice(0, s.hand[3 - h].length);
   s.deck = cards;
   if (s.sc == 2) {
-    let n = 30 - s.ai.length;
-    s.ai = [
-      "J01",
-      "J02",
-      ...[
-        [3, 10],
-        [11, 16],
-        [17, 25],
-        [26, 28],
-      ].flatMap(([a, b]) =>
-        shuffle(Array.from({ length: b - a + 1 }, (_, i) => "J" + String(i + a).padStart(2, "0"))),
-      ),
-      "J29",
-      "J30",
-    ].slice(n);
+    let pool = shuffle(Array.from({ length: 29 }, (_, i) => "J" + String(i + 1).padStart(2, "0")));
+    s.ai = pool.slice(0, s.ai.length);
   }
   if (s.sc == 1) s.ai = shuffle(Object.keys(C).filter((x) => x.startsWith("WA"))).slice(0, s.ai.length);
   return s;

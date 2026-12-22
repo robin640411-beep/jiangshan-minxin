@@ -394,4 +394,31 @@ check("Supreme Commander Death Instant Victory works across all 3 scenarios", ()
   }
 });
 
+// 22. IJA Port Feeder Advance Routes (Qingdao->Jinan, Ningbo->Hangzhou, Nanning->Liuzhou, Shenyang->Jinzhou) & Reinforce-Push
+check("IJA port feeders advance along axis and already-held ports push forward on reinforce", () => {
+  // Qingdao (28) -> Jinan (26) on Axis 3
+  const s = E.createGame(2, 0, 150);
+  s.b[28] = { s: 3, n: 6, g: 0, u: 0, l: ["J07"], a: 1, e: 0 };
+  s.f[28] = 3;
+  s.b[26] = { s: 0, n: 0, g: 0, u: 0, l: [], a: 0, e: 0 };
+  s.b[30] = { s: 0, n: 0, g: 0, u: 0, l: [], a: 0, e: 0 };
+  E.japan(s, "J15");
+  assert.ok(s.b[26].s === 3 || s.b[30].s === 3, "IJA Area Army at Qingdao (28) must advance to Jinan (26)/Xuzhou (30) on J15");
+
+  // Reinforce already-held IJA Guangzhou (69) with >=6 SP immediately pushes to Shaoguan (67)
+  const s2 = E.createGame(2, 0, 151);
+  s2.b[69] = { s: 3, n: 4, g: 0, u: 0, l: ["J08"], a: 0, e: 0 };
+  s2.f[69] = 3;
+  s2.b[67] = { s: 0, n: 0, g: 0, u: 0, l: [], a: 0, e: 0 };
+  E.japan(s2, "J07");
+  assert.equal(s2.b[67].s, 3, "Reinforcing already-held Guangzhou (69) to >=6 SP must immediately push into Shaoguan (67)");
+
+  // Guerrilla / OOS stack cannot illegally enter T8 surrender garrison (s == 5)
+  const s3 = E.createGame(2, 0, 152);
+  s3.b[17] = { s: 5, n: 0, g: 1, u: 0, l: [], a: 0, e: 0 };
+  s3.b[20] = { s: 2, n: 0, g: 0, u: 2, l: ["C05"], a: 0, e: 0 };
+  const opts = E.moves(s3, { h: 2, i: 20, mp: 4, path: [20] });
+  assert.ok(!opts.some((o) => o.j === 17 && o.cmd === "step"), "Guerrilla stack must not enter surrender garrison (s==5)");
+});
+
 console.log(`ALL ${passed} RULES AUDIT REGRESSION TESTS PASSED!`);

@@ -1238,6 +1238,7 @@ function moves(s, t) {
       if (k == "step") {
         if (
           (v.s && v.s != h && !en && v.s != 5) ||
+          (v.s == 5 && (u || !locs.has(i))) ||
           (!has && !u && pc(s, j) && pc(s, j) != h && s.p[area(j)] && s.p[area(j)] != h) ||
           (u && en && reg(v) && city.includes(j)) ||
           (u && !en && s.fort[j] >= 2 && pc(s, j) && pc(s, j) != h) ||
@@ -1751,7 +1752,13 @@ function escape(s, x, j) {
   s.bat = null;
   log(s, "戰前撤往" + name(j));
   if (x.h >= 3) s.f[x.i] = x.h;
-  if (num(x.b)) arriveMove(s, x);
+  if (num(x.b)) {
+    if (x.h == 3) {
+      mergeIja(s, x.i, x.b);
+      if (x.card) postJapan(s, x, true);
+      capital(s);
+    } else arriveMove(s, x);
+  }
 }
 function dice(s) {
   let x = s.bat;
@@ -3409,28 +3416,123 @@ function ijaDeploy(s, port, spCount, drawCount, forceArmy, opts = {}) {
     return { at: port, leaders, army: cur.a, summary };
   }
 }
-function ijaFindAdvance(s, axisId, subOnly = false) {
-  let routes = M.meta.ija_advance_axes.filter((a) => a.id == axisId);
-  if (subOnly) routes = [...routes.filter((a) => a.kind == "sub"), ...routes.filter((a) => a.kind == "main")];
-  else routes = [...routes.filter((a) => a.kind == "main"), ...routes.filter((a) => a.kind == "sub")];
+const ijaFeeders = {
+  1: [
+    { id: 1, kind: "sub", nodes: [10, 11, 18] },
+    { id: 1, kind: "sub", nodes: [12, 11, 18] },
+  ],
+  2: [{ id: 2, kind: "sub", nodes: [45, 44, 59] }],
+  3: [{ id: 3, kind: "sub", nodes: [28, 26, 30] }],
+  4: [{ id: 4, kind: "sub", nodes: [72, 71, 70] }],
+};
+function ijaFindAdvance(s, axisId, subOnly = false, onlyFrom = 0) {
+  let base = [...M.meta.ija_advance_axes.filter((a) => a.id == axisId), ...(ijaFeeders[axisId] || [])];
+  let routes = subOnly
+    ? [...base.filter((a) => a.kind == "sub"), ...base.filter((a) => a.kind == "main")]
+    : [...base.filter((a) => a.kind == "main"), ...base.filter((a) => a.kind == "sub")];
   let best = null;
   for (let rt of routes) {
     let ns = rt.nodes;
     for (let idx = 0; idx < ns.length - 1; idx++) {
       let u = ns[idx],
         v = ns[idx + 1];
+      if (onlyFrom && u != onlyFrom) continue;
       if (s.b[u].s != 3 || sp(s, u) < 3) continue;
+      if (s.b[u].a && s.b[v].s == 3 && s.b[v].a) continue;
       if (s.temp["safe" + v] || (v == 41 && s.temp.stopNanjing)) continue;
       let hasChinese = s.b[v].s && s.b[v].s != 3,
         isNonIja = pc(s, v) != 3;
       // Can step forward either into a non-IJA / Chinese space, OR march through IJA space if a non-IJA target lies ahead on this route!
       let aheadTarget = ns.slice(idx + 1).some((k) => pc(s, k) != 3 || (s.b[k].s && s.b[k].s != 3));
       if (!hasChinese && !isNonIja && !aheadTarget) continue;
-      let score = (s.b[u].a ? 100 : 0) + sp(s, u) * 5 + (hasChinese ? 25 : isNonIja ? 15 : 4) + idx;
-      if (!best || score > best.score) best = { u, v, score };
+      let suicidePen = hasChinese && sp(s, v) >= sp(s, u) * 2 && sp(s, u) < 5 ? -90 : 0;
+      let score =
+        (s.b[u].a ? 100 : 0) +
+        sp(s, u) * 6 +
+        (hasChinese ? 30 : isNonIja ? 22 : 10) +
+        suicidePen +
+        idx;
+      if (!best || score > best.score) best = { u, v, score, hasChinese };
     }
   }
   return best;
+}
+function ijaRunAdvance(s, id, k, c, planes, onlyFrom = 0) {
+  let move = ijaFindAdvance(s, c.axis_id, !!c.sub_only, onlyFrom);
+  if (!move) return null;
+  let { u, v } = move;
+  // Don't suicide a tiny 3-4 SP stack into an overwhelming 8+ SP fortress when fallback port reinforcement is better
+  if (!onlyFrom && move.hasChinese && sp(s, u) <= 4 && sp(s, v) >= sp(s, u) * 2) return null;
+  let leave = sp(s, u) >= 5 && (N[u].terrain == "city" || N[u].rail_hub || N[u].port) ? 1 : 0;
+  let moving = take(s, s.b[u], sp(s, u) - leave);
+  let sup = supply(s, 3).has(u);
+  let bossNm = boss(s, moving) ? L[boss(s, moving)].name : "日軍";
+  let msg =
+    "日軍" +
+    (moving.a ? "第 " + moving.a + " 方面軍（" + bossNm + "）" : "主力（" + bossNm + "）") +
+    "由" +
+    name(u) +
+    "沿軸" +
+    c.axis_id +
+    "推進至" +
+    name(v) +
+    "（" +
+    moving.n +
+    " SP）";
+  log(s, msg);
+  if (!s.b[v].s || s.b[v].s == 3) {
+    mergeIja(s, v, moving);
+    s.f[v] = 3;
+    postJapan(s, { card: k, i: v }, true);
+    capital(s);
+    // Unopposed momentum: if this was an empty/friendly step and the force at v is strong (>=5 SP) and not stopping in a major city, push 1 more hex!
+    if (!onlyFrom && sp(s, v) >= 5 && !city.includes(v)) {
+      let next = ijaFindAdvance(s, c.axis_id, !!c.sub_only, v);
+      if (next && !(next.hasChinese && sp(s, next.v) >= sp(s, v) * 2 && sp(s, v) < 6)) {
+        let u2 = next.u,
+          v2 = next.v;
+        let leave2 = sp(s, u2) >= 5 && (N[u2].terrain == "city" || N[u2].rail_hub || N[u2].port) ? 1 : 0;
+        let m2 = take(s, s.b[u2], sp(s, u2) - leave2);
+        let sup2 = supply(s, 3).has(u2);
+        let msg2 = msg + "，乘勝再推" + name(v2) + "（" + m2.n + " SP）";
+        log(s, "日軍乘勝自" + name(u2) + "推進至" + name(v2) + "（" + m2.n + " SP）");
+        setAiReveal(s, id, { at: v2, from: u2, army: m2.a, leaders: [...m2.l], summary: msg2 });
+        if (!s.b[v2].s || s.b[v2].s == 3) {
+          mergeIja(s, v2, m2);
+          s.f[v2] = 3;
+          postJapan(s, { card: k, i: v2 }, true);
+          capital(s);
+        } else {
+          battle(s, {
+            h: 3,
+            i: v2,
+            from: u2,
+            b: m2,
+            supplied: sup2,
+            planes,
+            bonus: c.bonus || 0,
+            card: k,
+          });
+        }
+        return true;
+      }
+    }
+    setAiReveal(s, id, { at: v, from: u, army: s.b[v].a, leaders: [...s.b[v].l], summary: msg });
+    return true;
+  } else {
+    setAiReveal(s, id, { at: v, from: u, army: moving.a, leaders: [...moving.l], summary: msg });
+    battle(s, {
+      h: 3,
+      i: v,
+      from: u,
+      b: moving,
+      supplied: sup,
+      planes,
+      bonus: c.bonus || 0,
+      card: k,
+    });
+    return true;
+  }
 }
 function setAiReveal(s, id, info = {}) {
   s.aiReveal = {
@@ -3495,6 +3597,14 @@ function japan(s, id) {
       return;
     }
     if (c.effect == "pacific" || k == 28) {
+      if (s.t < 5) {
+        // Before 1941 (T5), Pacific War hasn't started yet — pivot to pressing North/East China offensive!
+        let ax = [1, 2, 3, 4].find((a) => ijaFindAdvance(s, a));
+        if (ax && ijaRunAdvance(s, id, k, { axis_id: ax, bonus: 0 }, 0)) return;
+        let res = ijaDeploy(s, 19, 4, 1, false, { ship: true, card: k });
+        setAiReveal(s, id, res);
+        return;
+      }
       let n = 4;
       for (let i of mine(s, 3).sort((a1, a2) => sp(s, a2) - sp(s, a1))) {
         let canTake = Math.max(0, sp(s, i) - 1);
@@ -3557,11 +3667,16 @@ function japan(s, id) {
       spVal = Math.ceil(spVal / 2);
       s.perm.half = 0;
     }
+    let alreadyIja = s.b[c.port]?.s == 3;
     let res = ijaDeploy(s, c.port, spVal, c.draw_leaders || 1, !!c.army, {
       planes,
       ship: !!c.ship,
       card: k,
     });
+    // If reinforcing an already-held IJA beachhead/base to full strength (>=6 SP or Area Army), immediately push forward along its axis!
+    if (alreadyIja && s.b[c.port]?.s == 3 && (s.b[c.port].a || sp(s, c.port) >= 6) && c.axis_id) {
+      if (ijaRunAdvance(s, id, k, c, planes, c.port)) return;
+    }
     setAiReveal(s, id, res);
     return;
   }
@@ -3613,53 +3728,17 @@ function japan(s, id) {
       setAiReveal(s, id, { at: 41, summary: "遭《長江要塞封鎖》阻滯，日軍本輪停進" });
       return;
     }
-    let move = ijaFindAdvance(s, c.axis_id, !!c.sub_only);
-    if (!move) {
-      let res = ijaDeploy(s, c.port, c.strength || 4, 1, false, {
-        planes,
-        ship: !!c.ship,
-        bonus: c.bonus || 0,
-        card: k,
-      });
-      setAiReveal(s, id, res);
-      return;
+    if (ijaRunAdvance(s, id, k, c, planes)) return;
+    let res = ijaDeploy(s, c.port, c.strength || 4, 1, false, {
+      planes,
+      ship: !!c.ship,
+      bonus: c.bonus || 0,
+      card: k,
+    });
+    if (s.b[c.port]?.s == 3 && (s.b[c.port].a || sp(s, c.port) >= 6) && !s.bat) {
+      if (ijaRunAdvance(s, id, k, c, planes, c.port)) return;
     }
-    let { u, v } = move;
-    let leave = sp(s, u) >= 4 && (N[u].terrain == "city" || N[u].rail_hub || N[u].port) ? 1 : 0;
-    let moving = take(s, s.b[u], sp(s, u) - leave);
-    let sup = supply(s, 3).has(u);
-    let bossNm = boss(s, moving) ? L[boss(s, moving)].name : "日軍";
-    let msg =
-      "日軍" +
-      (moving.a ? "第 " + moving.a + " 方面軍（" + bossNm + "）" : "主力（" + bossNm + "）") +
-      "由" +
-      name(u) +
-      "沿軸" +
-      c.axis_id +
-      "推進至" +
-      name(v) +
-      "（" +
-      moving.n +
-      " SP）";
-    setAiReveal(s, id, { at: v, from: u, army: moving.a, leaders: [...moving.l], summary: msg });
-    if (!s.b[v].s || s.b[v].s == 3) {
-      mergeIja(s, v, moving);
-      s.f[v] = 3;
-      log(s, msg);
-      postJapan(s, { card: k, i: v }, true);
-      capital(s);
-    } else {
-      battle(s, {
-        h: 3,
-        i: v,
-        from: u,
-        b: moving,
-        supplied: sup,
-        planes,
-        bonus: c.bonus || 0,
-        card: k,
-      });
-    }
+    setAiReveal(s, id, res);
   }
 }
 function postJapan(s, x, won) {
