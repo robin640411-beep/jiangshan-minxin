@@ -677,7 +677,7 @@ function arrive(s) {
 }
 function deal(s) {
   s.stage = 2;
-  let n = s.t == 1 || s.sc == 2 ? 6 : 7;
+  let n = 7;
   for (let i = 0; i < n; i++) for (let h of [1, 2]) if (s.hand[h].length < n) draw(s, h);
   s.start = [0, 0, 0];
   s.stage = 3;
@@ -704,7 +704,7 @@ function round(s) {
     }
     return push(s, { k: "close" });
   }
-  if (s.sc == 2 && s.t == 8 && s.r > 6) return push(s, { k: "close" });
+  if (s.sc == 2 && s.t == 8 && s.r > 7) return push(s, { k: "close" });
   let first = s.first;
   push(s, ...[first, 3 - first].map((h) => ({ k: "play", h })), { k: "after" });
 }
@@ -714,10 +714,10 @@ function after(s) {
       ? s.t >= 3 && s.t <= 5
         ? s.r <= 6
         : [2, 4, 6].includes(s.r)
-      : s.sc == 2 && !(s.t == 8 && s.r >= 6);
+      : s.sc == 2 && !(s.t == 8 && s.r >= 7);
   push(s, { k: "advance" });
   if (!flip) return;
-  if (s.sc == 2 && s.t == 8 && s.r == 5) {
+  if (s.sc == 2 && s.t == 8 && s.r == 6) {
     check(s, false, true);
     if (s.end) return;
     s.perm.surrendered = 1;
@@ -3468,8 +3468,8 @@ function japan(s, id) {
     s.b[2].e = 1;
     for (let i of [17, 19, 22, 26, 30, 41, 42, 56, 69, 61, 59]) if (held.includes(i)) put(s, i, 5, 1, true);
     occupy(s, 51, 1, s.perm.W12 ? 3 : 2);
-    log(s, "蘇軍出兵東北、日本無條件投降！第 6 輪搶佔受降大城");
-    setAiReveal(s, id, { at: 41, summary: "蘇軍出兵東北、日本無條件投降！全圖轉為受降狀態，展開第 6 輪搶城決勝" });
+    log(s, "蘇軍出兵東北、日本無條件投降！最後一輪（第 7 輪）搶佔受降大城");
+    setAiReveal(s, id, { at: 41, summary: "蘇軍出兵東北、日本無條件投降！全圖轉為受降狀態，展開最後一輪（第 7 輪）搶城決勝" });
     return;
   }
   // 2. Strategy Cards (J19 Burma Blockade, J28 Pacific Drawdown)

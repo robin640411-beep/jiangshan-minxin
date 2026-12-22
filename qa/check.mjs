@@ -60,7 +60,7 @@ for (let sc = 1; sc <= 3; sc++) {
       s,
       legalActions(s).find((a) => a.skip),
     );
-  verify(s.hand[1].length == 6 && s.hand[2].length == 6, "首輪手牌");
+  verify(s.hand[1].length == 7 && s.hand[2].length == 7, "首輪手牌");
   let publicState = test.getPlayerView(s, 1);
   verify(
     !publicState.seed &&
@@ -91,9 +91,9 @@ s.inf = 2;
 verify(!test.forced(s, "C07"), "未達條件");
 let a = createGame(2);
 a.t = 8;
-a.r = 5;
+a.r = 6;
 a.start = [0, 0, 0];
-a.ai = ["J30"];
+a.ai = [];
 a.q = [{ k: "after" }];
 a.perm.soviet = 1;
 a.hand[1] = ["S01"];
@@ -101,7 +101,7 @@ a.hand[2] = ["S02"];
 a.first = 1;
 test.run(a);
 verify(
-  a.q[0].k == "play" && a.r == 6 && sp(a, 51) == 2 && sp(a, 2) == 2 && !a.b.some((b) => b.s == 3),
+  a.q[0].k == "play" && a.r == 7 && sp(a, 51) == 2 && sp(a, 2) == 2 && !a.b.some((b) => b.s == 3),
   "受降",
 );
 for (let sc of [1, 2, 3]) {
