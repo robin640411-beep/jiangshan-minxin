@@ -2906,8 +2906,12 @@ function event(s, id, h, a = {}) {
       {
         let j = loc(s, "C08");
         if (j && j != 53) {
-          mark(53);
-          join(s, 53, take(s, s.b[j], 15));
+          let moving = take(s, s.b[j], 15);
+          if (enemy(53)) battle(s, { i: 53, from: j, h: 2, b: moving, supplied: true, bonus: 2 });
+          else {
+            mark(53);
+            join(s, 53, moving);
+          }
         } else mark(53, 1);
         s.perm.field = 53;
         sw(6);
