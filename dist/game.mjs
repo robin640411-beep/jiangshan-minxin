@@ -1,4 +1,5 @@
 import * as E from "./engine.mjs";
+import { W, H, x, y, route, viewport, overview } from "./board.mjs";
 import {
   N,
   L,
@@ -191,7 +192,7 @@ const intro = [
 function guide() {
   modal(
     "指揮官指南",
-    "<p>先選劇本，再選擇國府、中共或同機雙人。遊戲自動記錄每一步，隨時可以離開。</p><p>兵力圖層顯示主官或部隊算子，圓形數字是全格兵力。疊邊代表還有其他將領，金色旗帶代表兵團。點算子展開全體將領，金框標出主官。兩指或滾輪可放大。</p>" +
+    "<p>先選劇本，再選擇國府、中共或同機雙人。遊戲自動記錄每一步，隨時可以離開。</p><p>兵力圖層顯示主官或部隊算子，圓形數字是全格兵力。疊邊代表還有其他將領，金色旗帶代表兵團。點算子展開全體將領，金框標出主官。兩指或滾輪可放大。全圖縮小時點一格可直接放大。原圖可查看印刷版，兩側印刷表格僅供參照，實際數值以遊戲面板為準。</p>" +
       [
         "首回合可免費調動 4 SP。先點出發地，再點目的地，或選「完成調動」直接發牌。艦隊也可以維持原駐地。",
         "點下方手牌，選擇事件或行動。行動點（OC）至少等於主官星級才能啟動。使用敵方牌的行動點不會觸發敵方事件。",
@@ -344,7 +345,7 @@ function start(state) {
   layer = 0;
   tip = true;
   app.innerHTML =
-    '<div class="board"><div class="bar"></div><div class="battlefield"><div class="map"><div class="world"></div><div class="layers"></div><div class="maptools">' +
+    '<div class="board"><div class="bar"></div><div class="battlefield"><div class="map"><div class="world"><div class="terrain"></div><svg viewBox="0 0 9933 7016"></svg></div><div class="layers"></div><div class="maptools">' +
     btn("plus", "＋", "", "放大") +
     btn("minus", "−", "", "縮小") +
     btn("fit", "⊡", "", "全圖") +
@@ -358,25 +359,19 @@ function start(state) {
   focus(sc == 1 ? 63 : sc == 2 ? 41 : 30);
   schedule();
 }
-const x = (i) => ((N[i].u - 298) * 1450) / 700,
-  y = (i) => ((N[i].v - 28) * 1470) / 944;
-function route(i, j, extra) {
-  return '<line x1="' + x(i) + '" y1="' + y(i) + '" x2="' + x(j) + '" y2="' + y(j) + '" ' + extra + "/>";
-}
 function transform() {
-  let m = $(".map");
+  const m = $(".map");
   if (!m) return;
-  dx = Math.min(m.clientWidth * 0.76, Math.max(m.clientWidth * 0.24 - 1450 * zoom, dx));
-  dy = Math.min(m.clientHeight * 0.76, Math.max(m.clientHeight * 0.24 - 1470 * zoom, dy));
-  $(".world").classList.toggle("detailed", zoom >= 1.15);
-  $(".world").classList.toggle("overview", zoom < 0.8);
-  $(".world").style.transform = "translate(" + dx + "px," + dy + "px) scale(" + zoom + ")";
+  if (fit) [dx, dy, zoom] = overview(m);
+  dx = Math.min(m.clientWidth * 0.3, Math.max(m.clientWidth * 0.7 - W * zoom, dx));
+  dy = Math.min(m.clientHeight * 0.3, Math.max(m.clientHeight * 0.7 - H * zoom, dy));
+  viewport(m, dx, dy, zoom);
 }
 function focus(i, reset = true) {
   let m = $(".map");
   if (!m) return;
   fit = false;
-  if (reset) zoom = m.clientWidth < 660 ? 1.55 : Math.max(1.45, Math.min(1.75, m.clientWidth / 670));
+  if (reset) zoom = m.clientWidth < 660 ? 0.51 : Math.max(0.52, Math.min(0.63, m.clientWidth / 1800));
   dx = m.clientWidth / 2 - x(i) * zoom;
   dy = m.clientHeight / 2 - y(i) * zoom;
   transform();
@@ -385,7 +380,7 @@ function scale(v, a, b) {
   let m = $(".map");
   a ??= m.clientWidth / 2;
   b ??= m.clientHeight / 2;
-  let k = Math.max(0.14, Math.min(3.6, zoom * v));
+  let k = Math.max(Math.min(0.1, overview(m)[2]), Math.min(1.48, zoom * v));
   dx = a - ((a - dx) * k) / zoom;
   dy = b - ((b - dy) * k) / zoom;
   zoom = k;
@@ -398,6 +393,7 @@ function bindMap() {
     drag = false,
     last;
   m.onwheel = (e) => {
+    $(".officers")?.remove();
     e.preventDefault();
     let r = m.getBoundingClientRect();
     scale(Math.exp(-e.deltaY * 0.0018), e.clientX - r.left, e.clientY - r.top);
@@ -420,6 +416,7 @@ function bindMap() {
       r = m.getBoundingClientRect();
     if (!drag && Math.hypot(a - last[0], b - last[1]) < 5) return;
     drag = true;
+    fit = false;
     $(".officers")?.remove();
     dx += a - last[0];
     dy += b - last[1];
@@ -433,12 +430,12 @@ function bindMap() {
     if (p.size) last = center();
     if (!drag && !p.size && e.type == "pointerup") {
       const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-city]");
-      if (hit) return select(+hit.dataset.city);
+      if (hit) return tapCity(+hit.dataset.city);
       let r = m.getBoundingClientRect(),
         dist = (i) =>
           Math.hypot(x(i) * zoom + dx - e.clientX + r.left, y(i) * zoom + dy - e.clientY + r.top + 5),
         i = ids.reduce((a, b) => (dist(a) < dist(b) ? a : b));
-      if (dist(i) < Math.max(26, 34 * zoom)) select(i);
+      if (dist(i) < Math.max(19, 166 * zoom)) tapCity(i);
     }
   };
 }
@@ -449,89 +446,78 @@ function unitCounter(b) {
   if (b.g) return [177, b.s == 5 ? "受降軍" : "地方軍"];
   return [235, "游擊隊"];
 }
-function counterNode(i, flag, target) {
+const terrainPalette = {
+  city: ["城市 +1", "#92bade", "#122c4e"],
+  forest: ["森林 +1", "#9ac494", "#18441c"],
+  mountain: ["高山 +2", "#c0aa90", "#44301c"],
+  island: ["海島 +2", "#84c2d2", "#0e425a"],
+  rural: ["農村 · 游擊", "#ecb084", "#6c2a10"],
+  plain: ["平原", "#f5f2e9", "#66563f"],
+};
+function counterNode(i, g) {
   const b = s.b[i],
     n = sp(s, i),
-    g = E.boss(s, b),
-    more = b.l.length - 1;
-  const [tile, unit] = unitCounter(b);
-  const title = g ? L[g].name : unit,
-    label = [name(i), side[b.s], title, more > 0 ? "另有" + more + "名將領" : "", n + " 兵力"]
-      .filter(Boolean)
-      .join(" ");
+    [tile, unit] = unitCounter(b);
+  const title = g ? L[g].name : unit;
   const art = g
-    ? `<image class="commander" x="-27" y="-27" width="54" height="54" href="${portrait(g, s.flip[g])}"/>`
-    : `<use class="troops" x="-27" y="-27" width="54" height="54" href="#unit-${tile}"/>`;
-  const bx = g ? 39 : -20,
-    by = g ? 14 : 12;
+    ? `<image class="commander" x="-86" y="-65" width="100" height="100" href="${portrait(g, s.flip[g])}"/>`
+    : `<use class="troops" x="-86" y="-65" width="100" height="100" href="#unit-${tile}"/>`;
   const len = Array.from(title).length;
-  return `<g data-city="${i}" class="node army s${b.s}${target ? " legal" : ""}${chosen == i ? " selected" : ""}"
-    transform="translate(${x(i)} ${y(i)}) scale(.625)" aria-label="${label}">
-    <title>${label}</title>
-    <rect class="hit" x="-32" y="-50" width="64" height="96"/>
-    <rect class="rim" x="-31" y="-31" width="62" height="76" rx="6"/>
-    ${more > 0 ? `<rect class="stack-edge" x="-35" y="-24" width="53" height="53" rx="4"/><rect class="stack-edge" x="-32" y="-26" width="53" height="53" rx="4"/>` : ""}
-    <rect class="base" x="-28" y="-28" width="56" height="71" rx="4"/>
+  return `<g class="force">
+    ${b.l.length > 1 ? '<rect class="stack-edge" x="-94" y="-65" width="95" height="100" rx="6"/><rect class="stack-edge" x="-90" y="-65" width="95" height="100" rx="5"/>' : ""}
     ${art}
-    <text class="caption" y="40" ${len > 3 ? 'textLength="53" lengthAdjust="spacingAndGlyphs"' : ""}>${title}</text>
-    <text class="town" y="-36">${N[i].short_name}</text>
-    ${flag ? `<text class="facility" x="37" y="-12">${flag}</text>` : ""}
-    ${b.a ? '<path stroke="#614512" stroke-width="1.3" fill="#ffd575" d="M-35 -26h11v17l-5.5 -4-5.5 4z"/>' : ""}
-    <g class="total" transform="translate(${bx} ${by})">
-      <rect x="-15" y="-15" width="30" height="30" rx="15"/>
-      <text class="count" y="7">${n}</text>
+    ${b.a ? '<path stroke="#614512" stroke-width="2" fill="#ffd575" d="M-94 -68h14v28l-7 -6-7 6z"/>' : ""}
+    <text class="caption" x="56" y="29" ${len > 2 ? 'textLength="78" lengthAdjust="spacingAndGlyphs"' : ""}>${title}</text>
+    <g class="total" transform="translate(57 -33)">
+      <rect x="-34" y="-32" width="68" height="64" rx="32"/>
+      <text class="count" y="14" ${n > 9 ? 'textLength="50" lengthAdjust="spacingAndGlyphs"' : ""}>${n}</text>
     </g>
   </g>`;
 }
-const troopSymbols = [141, 177, 205, 235, 243]
-  .map((tile) => {
-    const idx = tile - 141;
-    return `<symbol id="unit-${tile}" viewBox="${(idx % 10) * 120} ${Math.floor(idx / 10) * 120} 120 120" overflow="hidden">
-     <image href="art/counters-2-front.webp" width="1200" height="1680"/>
-  </symbol>`;
-  })
+// The printed "1" belongs to the individual piece, not to a whole stack.
+const troopSymbols = [
+  [141, "#d4e4f8", "#c2d2e6"],
+  [177, "#e4e5e2", "#d2d3d0"],
+  [205, "#f8e0da", "#e6cec8"],
+  [235, "#f4984a", "#d66822"],
+  [243, "#f6eac2", "#e4d8b0"],
+]
+  .map(
+    ([tile, body, ground]) =>
+      `<symbol id="unit-${tile}" viewBox="0 0 120 120">
+    <image href="art/a1/unit-${tile}.webp" width="120" height="120"/>
+    <path fill="${body}" d="${tile == 235 ? "M7 49h24v39H7z" : "M7 63h25v31H7z"}"/>
+    <path fill="${ground}" d="${tile == 235 ? "M7 88h24v6H7z" : "M7 94h25v18H7z"}"/>
+  </symbol>`,
+  )
   .join("");
 
 function mapDraw() {
-  let t = s.q[0],
-    h = turn(),
+  let h = turn(),
     a = supply(s, h),
     opts = filtered(),
     targets = new Set(human() ? opts.map(dest).filter(Boolean) : []);
-  let roads = M.edges
-    .map(({ from: i, to: j, type: k }) => {
-      let rail = k.includes("rail"),
-        sea = k == "sea",
-        cut = s.cut[edge(i, j)],
-        active = chosen && (i == chosen || j == chosen),
-        color = cut
-          ? "#ac3527"
-          : active
-            ? "#ab681c"
-            : sea
-              ? "#395b6d"
-              : rail
-                ? "#423d32"
-                : k.includes("_")
-                  ? "#4a7989"
-                  : "#74674f";
-      return (
-        route(
-          i,
-          j,
-          'stroke="' +
-            color +
-            '" stroke-width="' +
-            (cut || active ? 4 : rail ? 3 : 1.8) +
-            '" opacity="' +
-            (layer == 3 && !rail ? 0.15 : active ? 1 : 0.74) +
-            '" ' +
-            (sea || cut ? 'stroke-dasharray="6 6"' : ""),
-        ) + (rail && !cut ? route(i, j, 'stroke="#fff2ce" stroke-width="1.3" stroke-dasharray="5 5"') : "")
-      );
-    })
-    .join("");
-  if (layer == 5)
+  const original = layer === 6;
+  let roads = original
+    ? ""
+    : M.edges
+        .map(({ from: i, to: j, type: k }) => {
+          const cut = s.cut[edge(i, j)],
+            active = chosen && (i === chosen || j === chosen);
+          if (!cut && !active && !(layer === 3 && k.includes("rail"))) return "";
+          return route(
+            i,
+            j,
+            cut
+              ? 'stroke="#a82a1d" stroke-width="14" stroke-dasharray="16 9"'
+              : active
+                ? 'stroke="#e68914" opacity=".82" stroke-width="12"'
+                : 'stroke="#165e79" stroke-width="13" opacity=".65"',
+            k === "sea",
+          );
+        })
+        .join("");
+  if (layer === 5)
     roads += M.meta.ija_advance_axes
       .map((v) =>
         v.nodes
@@ -540,78 +526,69 @@ function mapDraw() {
             route(
               v.nodes[j],
               i,
-              'stroke="#ba612c" stroke-width="6" stroke-dasharray="12 5" marker-end="url(#arrow)"',
+              'stroke="#b34d1e" stroke-width="9" stroke-dasharray="18 8" marker-end="url(#arrow)"',
             ),
           )
           .join(""),
       )
       .join("");
-  let nodes = ids
+  const nodes = ids
     .map((i) => {
-      let b = s.b[i],
+      const pt = N[i],
+        b = s.b[i],
         n = sp(s, i),
         v = pc(s, i),
-        pt = N[i],
-        mark =
-          layer == 1
-            ? P[area(i)].code
-            : layer == 2
-              ? a.has(i)
-                ? "補"
-                : "斷"
-              : layer == 4
-                ? ["反", "割", "附", "義"][s.stance[Z(i)] + 1]
-                : n || "",
-        flag = s.spy[i] ? "◆" : s.fort[i] ? "▰" : pt.airport ? "✧" : pt.port ? "⚓" : "";
-      if (layer === 0 && n) return counterNode(i, flag, targets.has(i));
-      return (
-        '<g data-city="' +
-        i +
-        '" class="node s' +
-        v +
-        '" transform="translate(' +
-        x(i) +
-        " " +
-        y(i) +
-        ')"><g class="site-dot"><title>' +
-        pt.name +
-        " " +
-        side[v] +
-        " " +
-        n +
-        ' SP</title><circle r="28" fill="transparent"/>' +
-        (targets.has(i) || chosen == i
-          ? '<circle r="26" fill="' +
-            (chosen == i ? "#ffeb9b99" : "#ffe697aa") +
-            '" stroke="' +
-            (chosen == i ? "#262b21" : "#c68016") +
-            '" stroke-width="3"/>'
-          : "") +
-        (mark
-          ? '<rect rx="' +
-            (b.a ? 2 : 8) +
-            '" x="-20" y="-14" width="40" height="27"/><text class="count" y="6">' +
-            mark +
-            "</text>"
-          : '<circle class="spot" r="7"/><circle r="5" fill="var(--c)"/>') +
-        '<text y="' +
-        (mark ? -19 : -12) +
-        '">' +
-        pt.short_name +
-        "</text>" +
-        (flag ? '<text style="font-size:13px" x="' + (mark ? 25 : 13) + '" y="6">' + flag + "</text>" : "") +
-        (b.a ? '<path fill="#ffcd61" stroke="#493719" d="M-5 11h10v6H-5z"/>' : "") +
-        "</g></g>"
-      );
+        g = E.boss(s, b);
+      const [terrain, band, ink] = terrainPalette[pt.terrain];
+      const flag = s.spy[i] ? "◆" : s.fort[i] ? "▰" : "";
+      const mark =
+        layer === 1
+          ? P[area(i)].code
+          : layer === 2
+            ? a.has(i)
+              ? "補"
+              : "斷"
+            : layer === 4
+              ? ["反", "割", "附", "義"][s.stance[Z(i)] + 1]
+              : n || "";
+      const label = [
+        pt.name,
+        terrain,
+        side[v],
+        g ? L[g].name : "",
+        b.l.length > 1 ? "另有" + (b.l.length - 1) + "名將領" : "",
+        n + " 兵力",
+      ]
+        .filter(Boolean)
+        .join(" ");
+      const army = layer === 0 && n;
+      const main = army
+        ? counterNode(i, g)
+        : mark
+          ? `<rect class="layer-field" x="-68" y="-56" width="136" height="78" rx="12"/><text class="layer-value" y="1">${mark}</text>`
+          : v
+            ? `<circle class="control" cx="72" cy="12" r="17"/>`
+            : "";
+      return `<g data-city="${i}" class="node s${v}${army ? " army" : ""}${!original && targets.has(i) ? " legal" : ""}${!original && chosen === i ? " selected" : ""}" transform="translate(${x(i)} ${y(i)})" aria-label="${label}">
+      <title>${label}</title>
+      <rect class="active-edge" x="-109" y="-109" width="218" height="218"/>
+      ${
+        original
+          ? ""
+          : `<g class="terrain-tag" data-type="${pt.terrain}"><rect fill="${band}" x="-92" y="45" width="184" height="50"/><text fill="${ink}" y="81">${terrain}</text></g>
+        ${main}
+        ${flag ? `<text class="flag" x="-68" y="-73">${flag}</text>` : ""}
+        ${n ? `<g class="mini-force"><rect x="-78" y="-74" width="156" height="115" rx="25"/><text y="18">${n}</text></g>` : ""}`
+      }
+    </g>`;
     })
     .join("");
-  $(".world").innerHTML =
-    '<div class="terrain"><img src="terrain.jpg"></div><svg viewBox="0 0 1450 1470"><defs><marker id="arrow" markerWidth="6" markerHeight="6" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6" fill="#ad461e"/></marker>' +
+  $(".world > svg").innerHTML =
+    '<defs><marker id="arrow" markerWidth="4" markerHeight="4" refX="4" refY="2" orient="auto"><path d="M0 0L4 2L0 4" fill="#ad461e"/></marker>' +
     troopSymbols +
     "</defs>" +
     roads +
-    nodes +
-    "</svg>";
+    nodes;
   $(".officers")?.remove();
   if (!layer && chosen && s.b[chosen].l.length > 1) showOfficers(chosen);
   $(".layers").innerHTML = [
@@ -619,7 +596,9 @@ function mapDraw() {
     "省控",
     "補給",
     "鐵路",
-    ...(sc == 1 ? ["軍閥"] : sc == 2 ? ["", "日軍軸線"] : []),
+    sc == 1 ? "軍閥" : "",
+    sc == 2 ? "日軍軸線" : "",
+    "原圖",
   ]
     .map((l, i) => (l ? btn("layer" + i, l, layer == i ? "sel" : "") : ""))
     .join("");
@@ -682,6 +661,13 @@ function showOfficers(i) {
     row.style.top = "49px";
     row.style.bottom = "auto";
   }
+}
+function tapCity(i) {
+  if (zoom < 0.27) {
+    focus(i);
+    return;
+  }
+  select(i);
 }
 function select(i) {
   let t = s.q[0];
@@ -1024,6 +1010,7 @@ function render() {
     $(".sideinner").innerHTML = "";
   }
   mapDraw();
+  transform();
 }
 function report() {
   let r = s.report;
@@ -1369,10 +1356,7 @@ function command(k) {
   if (k == "plus" || k == "minus") return scale(k == "plus" ? 1.25 : 0.8);
   if (k == "fit") {
     $(".officers")?.remove();
-    let m = $(".map");
-    zoom = Math.min(m.clientWidth / 1390, m.clientHeight / 1490);
-    dx = (m.clientWidth - 1370 * zoom) / 2;
-    dy = (m.clientHeight - 1470 * zoom) / 2;
+    fit = true;
     return transform();
   }
   if (k == "focus") return focus(s.bat?.i || s.q[0]?.i || chosen || s.cap[turn()] || 41);

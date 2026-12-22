@@ -592,77 +592,119 @@ dialog::backdrop {
 }
 .world {
   position: absolute;
-  transform-origin: 0 0;
-  width: 1450px;
-  height: 1470px;
-  will-change: transform;
+  left: 0;
+  top: 0;
+  user-select: none;
+  -webkit-user-select: none;
 }
-.world > svg {
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
+.world > svg,
 .terrain {
   position: absolute;
-  inset: -1600px;
-  z-index: -1;
-  background: #e5dec6;
-  overflow: hidden;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.terrain {
+  background: #eee5ca url(art/a1/overview.webp) center/100% 100% no-repeat;
+  pointer-events: none;
 }
 .terrain img {
-  width: 2071.43px;
-  height: 1557.2px;
   position: absolute;
-  left: 982.7px;
-  top: 1556.4px;
-  opacity: 0.77;
-  filter: sepia(0.4) saturate(0.75) brightness(1.04);
+  display: block;
+  max-width: none;
 }
 .node {
   cursor: pointer;
+  --c: #887d64;
 }
 .node text {
-  font-weight: 700;
-  font-family: system-ui, sans-serif;
-  paint-order: stroke;
-  stroke: #f8efda;
-  fill: #27322e;
-  stroke-width: 4px;
-  stroke-linejoin: round;
+  font:
+    700 30px system-ui,
+    sans-serif;
   text-anchor: middle;
-  font-size: 16px;
-}
-.node rect {
-  fill: var(--c);
-  stroke: #f8f0de;
-  stroke-width: 1.6;
 }
 .node.s1 {
-  --c: #255b93;
+  --c: #225587;
 }
 .node.s2 {
-  --c: #b2382d;
+  --c: #a82c27;
 }
 .node.s3 {
-  --c: #aa710e;
+  --c: #935e0f;
 }
 .node.s4 {
   --c: #505353;
 }
-.node .count {
-  fill: white;
+.node.s5 {
+  --c: #71665d;
+}
+.node .active-edge {
+  fill: transparent;
   stroke: none;
-  font: bold 17px system-ui;
 }
-.node .spot {
-  stroke: #504b3b;
-  fill: #faf4df;
-  stroke-width: 1.6;
+.node.legal .active-edge {
+  stroke: #ed9209;
+  stroke-width: 11;
+  fill: #ffe46026;
 }
-.node:hover .spot,
-.node:hover rect {
-  stroke: #141c17;
-  stroke-width: 3px;
+.node.selected .active-edge,
+.node:hover .active-edge {
+  stroke: #1b453e;
+  stroke-width: 10;
+  fill: #fff4b639;
+}
+.node.selected .active-edge {
+  stroke: #1b453e;
+  stroke-dasharray: 21 6;
+}
+.node .stack-edge {
+  fill: var(--c);
+  stroke: #fff4d7;
+  stroke-width: 2;
+}
+.node .control,
+.node .total rect,
+.node .mini-force rect,
+.node .layer-field {
+  fill: var(--c);
+  stroke: #fff7de;
+  stroke-width: 3;
+}
+.node .count {
+  font-size: 42px;
+  font-weight: 800;
+  fill: white;
+}
+.node .caption {
+  font-size: 26px;
+  fill: var(--c);
+}
+.node .flag {
+  font-size: 29px;
+  fill: #743a0a;
+}
+.node .terrain-tag text {
+  font-size: 27px;
+}
+.node .layer-value {
+  font-size: 48px;
+  fill: white;
+}
+.node .mini-force {
+  display: none;
+}
+.overview .army .force {
+  display: none;
+}
+.overview .army .mini-force {
+  display: block;
+}
+.overview .army .mini-force text {
+  font-size: 96px;
+  fill: white;
+}
+.overview .node {
+  cursor: zoom-in;
 }
 .maptools,
 .layers,
@@ -1396,75 +1438,18 @@ dialog::backdrop {
   transform: scale(1.13);
 }
 
-/* The counter art keeps its printed ratings. The circular badge shows total SP. */
-.node.s5 {
-  --c: #6d665c;
+@media (max-width: 460px) {
+  .layers {
+    gap: 4px;
+    left: 6px;
+    right: 6px;
+    top: 6px;
+  }
+  .layers button {
+    padding: 7px clamp(4px, 1.6vw, 8px);
+    font-size: 14px;
+  }
 }
-.world.detailed .site-dot {
-  transform: scale(0.72);
-}
-.node.army .hit {
-  fill: transparent;
-  stroke: none;
-}
-.node.army .rim {
-  fill: #392f22;
-  stroke: #fff4d6;
-  stroke-width: 1.7;
-}
-.node.army.legal .rim {
-  fill: #ffc944;
-  stroke: #ab620e;
-  stroke-width: 3.5;
-}
-.node.army.selected .rim,
-.node.army:hover .rim {
-  fill: #ffe379;
-  stroke: #272315;
-  stroke-width: 4;
-}
-.node.army .stack-edge {
-  fill: var(--c);
-  stroke: #f5e9cf;
-  stroke-width: 1.7;
-}
-.node.army .base {
-  fill: var(--c);
-  stroke: none;
-}
-.node.army .total rect {
-  fill: var(--c);
-  stroke: #fff7de;
-  stroke-width: 2.4;
-}
-.node.army .count {
-  fill: white;
-  stroke: none;
-  font:
-    800 20px/1 system-ui,
-    sans-serif;
-  letter-spacing: -0.6px;
-}
-.node.army .caption {
-  fill: white;
-  stroke: none;
-  font-size: 14px;
-}
-.node.army .town {
-  font-size: 17px;
-  stroke-width: 4.5px;
-}
-.node.army .facility {
-  font-size: 14px;
-}
-.overview .army .total rect,
-.overview .army .total text {
-  transform: scale(1.35);
-}
-.overview .army .facility {
-  display: none;
-}
-
 .officers {
   position: absolute;
   left: 9px;

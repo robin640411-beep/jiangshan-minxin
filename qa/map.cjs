@@ -28,7 +28,7 @@ const assert = require("node:assert/strict");
           .click();
       const shot = async (name) => {
         await p.waitForTimeout(350);
-        await p.screenshot({ path: "/private/tmp/jsmxMap" + sc + "-" + width + name + ".png" });
+        await p.screenshot({ path: "/private/tmp/jsmxA1" + sc + "-" + width + name + ".png" });
       };
       await p.goto("http://127.0.0.1:8797/", { waitUntil: "networkidle" });
       await click("sc" + sc);
@@ -61,6 +61,42 @@ const assert = require("node:assert/strict");
         return armies.length;
       };
       const total = await check();
+      const board = await p.evaluate(() =>
+        Array.from(document.querySelectorAll(".node"), (g) => {
+          const pt = g.transform.baseVal[0].matrix;
+          const box = g.querySelector(".terrain-tag").getBBox();
+          const u = g.querySelector(".force")?.getBBox();
+          return [
+            +g.dataset.city,
+            pt.e,
+            pt.f,
+            g.querySelector(".terrain-tag").dataset.type,
+            box.y,
+            u ? [u.x, u.y, u.x + u.width, u.y + u.height] : null,
+          ];
+        }),
+      );
+      for (const [i, x, y, terrain, start, box] of board) {
+        const pt = E.N[i];
+        assert.deepEqual([x, y, terrain], [pt.px, pt.py, pt.terrain]);
+        if (box)
+          assert.ok(
+            box[0] > -105 && box[1] > -105 && box[2] < 105 && box[3] < start,
+            JSON.stringify([i, box, start]),
+          );
+      }
+      const loaded = async () =>
+        p.evaluate(async () => {
+          let a = [...document.querySelectorAll(".terrain img")];
+          await Promise.all(a.map((el) => el.decode()));
+          return a.length;
+        });
+      assert.ok((await loaded()) > 0);
+      await click("layer6");
+      assert.equal(await p.locator(".force,.terrain-tag").count(), 0);
+      await shot("paper");
+      await click("layer0");
+      await check();
       await shot("start");
       const c = p.locator('[data-city="' + center + '"]');
       await c.locator(".total .count").tap();
@@ -82,13 +118,48 @@ const assert = require("node:assert/strict");
         await click("hideOfficers");
       }
       await click("plus");
+      await loaded();
+      await shot("zoom");
       await click("layer2");
       assert.equal(await p.locator(".node.army").count(), 0);
       await click("layer0");
       await check();
       await click("fit");
       await shot("fit");
+      assert.equal(await p.locator(".terrain img").count(), 0);
+      await p.locator('[data-city="' + center + '"] .mini-force').tap();
+      assert.ok((await loaded()) > 0);
+      assert.equal(await p.locator(".world.overview").count(), 0);
       await click("focus");
+      const box = await p.locator(".map").boundingBox();
+      const before = await c.boundingBox();
+      const px = box.x + box.width * 0.5,
+        py = box.y + box.height * 0.5;
+      await p.mouse.move(px, py);
+      await p.mouse.down();
+      await p.mouse.move(px - 95, py - 38, { steps: 6 });
+      await p.mouse.up();
+      const after = await c.boundingBox();
+      assert.ok(Math.abs(after.x - before.x + 95) < 1.5 && Math.abs(after.y - before.y + 38) < 1.5);
+      await loaded();
+      if (width === 390) {
+        const cdp = await p.context().newCDPSession(p),
+          pinch = (type, w) =>
+            cdp.send("Input.dispatchTouchEvent", {
+              type,
+              touchPoints: w
+                ? [
+                    { x: px - w, y: py },
+                    { x: px + w, y: py },
+                  ]
+                : [],
+            });
+        await pinch("touchStart", 38);
+        await pinch("touchMove", 65);
+        await pinch("touchEnd", 0);
+        assert.ok((await c.boundingBox()).width > after.width * 1.4);
+        await loaded();
+      }
       await p.reload();
       await click("resume");
       await click("unlock");
