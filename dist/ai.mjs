@@ -155,7 +155,7 @@ function priority(s, a, t, h) {
       {
         drop: 0,
         pick: 6,
-        flag: 14,
+        flag: a.commissar ? 14 : sp(s, i) >= 5 ? 8 : 2,
         repair: 6,
         cut: pc(s, j) == h ? -2 : 4,
         fort: worth(s, h, i) * 0.6,

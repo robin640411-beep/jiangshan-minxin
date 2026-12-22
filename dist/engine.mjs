@@ -1156,7 +1156,16 @@ function moves(s, t) {
   }
   if (!u && locs.has(i) && pc(s, i) == h && s.inf < 5 && (s.fort[i] || 0) < 2 && mp >= (t.fort ? 2 : 3))
     add(i, mp, "fort", "修築工事");
-  if (b.a && s.f[i] != h) add(i, 1, "flag", "插旗");
+  const commissarRoot =
+    h == 2 &&
+    tag(s, b, "政委") &&
+    ["rural", "forest", "mountain"].includes(N[i].terrain) &&
+    !s.temp["lost" + h];
+  if (s.f[i] != h) {
+    if (commissarRoot) add(i, 1, "flag", "政委紮根插旗", { commissar: 1 });
+    else if (!u && locs.has(i) && !s.temp["lost" + h] && (b.a || b.l.length) && n >= 2 && reg(b) >= 2)
+      add(i, 1, "flag", "留兵插旗（留 1 SP）", { garrison: 1 });
+  }
   if (h == 2 && b.u && reg(b) && N[i].base_area) add(i, 2, "train", "整編游擊");
   if (has && t.path.length < 16 && mp > 0 && !t.adjusted) {
     for (let m = 1; m <= Math.min(num(b), b.a ? size(s, h) : light(s, b) ? 3 : 6); m++)
@@ -1198,6 +1207,10 @@ function march(s, t, a) {
     if (cmd == "fort") s.fort[i] = (s.fort[i] || 0) + 1;
     if (cmd == "flag") {
       s.f[i] = h;
+      if (a.garrison) {
+        t.limit = Math.max(1, marchStrength(s, t) - 1);
+        t.adjusted = 1;
+      }
       if (h == 1 && num(b) >= 4 && s.stance[Z(i)] != 1) s.perm["trespass" + Z(i)] = 1;
     }
     if (cmd == "train") {
