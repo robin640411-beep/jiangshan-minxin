@@ -3735,25 +3735,20 @@ function japan(s, id) {
   if (c.no_air_next || k == 21) {
     s.perm.noAirNext = 1;
   }
-  // 4. Reinforce / Amphibious Landing Cards (draw IJA general(s) + troops, form Area Army, fight if occupied!)
+  // 4. Reinforce / Amphibious Landing Cards (draw IJA general(s) + troops, then advance the landing port's corresponding axis 1 hex!)
   if (c.kind == "reinforce") {
     let spVal = c.strength || 4;
     if (s.perm.half) {
       spVal = Math.ceil(spVal / 2);
       s.perm.half = 0;
     }
-    let alreadyIja = s.b[c.port]?.s == 3;
-    // Queue coordinated front-line advance AFTER landing/reinforcement resolves!
-    push(s, { k: "ijaPush", id, skipAxis: 0 });
+    // Queue landing-port axis advance right after landing/reinforcement resolves!
+    push(s, { k: "ijaPush", id, axisId: c.axis_id || 0, skipAxis: 0 });
     let res = ijaDeploy(s, c.port, spVal, c.draw_leaders || 1, !!c.army, {
       planes,
       ship: !!c.ship,
       card: k,
     });
-    // If reinforcing an already-held IJA beachhead/base to full strength (>=6 SP or Area Army), immediately push forward along its axis!
-    if (alreadyIja && s.b[c.port]?.s == 3 && (s.b[c.port].a || sp(s, c.port) >= 6) && c.axis_id) {
-      if (ijaRunAdvance(s, id, k, c, planes, c.port)) return;
-    }
     setAiReveal(s, id, res);
     return;
   }
@@ -3793,8 +3788,9 @@ function japan(s, id) {
       }
       return;
     }
-    // Fallback if no local IJA sweep force available: reinforce coastal hub + push front!
-    push(s, { k: "ijaPush", id, skipAxis: 0 });
+    // Fallback if no local IJA sweep force available: reinforce coastal hub + push landing axis!
+    let fbAx = c.axis_id || (c.port == 28 ? 3 : 1);
+    push(s, { k: "ijaPush", id, axisId: fbAx, skipAxis: 0 });
     let res = ijaDeploy(s, c.port || 19, c.strength || 4, 1, false, { planes, ship: true, card: k });
     setAiReveal(s, id, res);
     return;
@@ -3811,15 +3807,14 @@ function japan(s, id) {
     // Queue 2nd route advance to execute immediately after 1st route resolves!
     push(s, { k: "ijaPush", id, axisId: ax2, skipAxis: ax1, bonus: c.bonus || 0 });
     if (ijaRunAdvance(s, id, k, { ...c, axis_id: ax1 }, planes)) return;
+    // Fallback landing at port -> after landing resolves, also advance the landing port's corresponding axis 1 hex!
+    push(s, { k: "ijaPush", id, axisId: ax1, skipAxis: 0, bonus: c.bonus || 0 });
     let res = ijaDeploy(s, c.port, c.strength || 4, 1, false, {
       planes,
       ship: !!c.ship,
       bonus: c.bonus || 0,
       card: k,
     });
-    if (s.b[c.port]?.s == 3 && (s.b[c.port].a || sp(s, c.port) >= 6) && !s.bat) {
-      if (ijaRunAdvance(s, id, k, { ...c, axis_id: ax1 }, planes, c.port)) return;
-    }
     setAiReveal(s, id, res);
   }
 }

@@ -9,7 +9,7 @@ const code = fs
 const E = Function(
   "D",
   code.replace(/^import .+\n/, "").replace(/export /g, "") +
-    "\nreturn {N,M,L,C,P,ids,sp,pc,edge,roads,createGame,applyAction,legalActions,supply,moves,march,mods,battle,escape,resolve,applyLoss,settle,event,interrupt,reactable,warlord,japan,reinforce,arrive,round,after,nextRound,check,join,take,dip,grayStrike,playOptions,canAir}",
+    "\nreturn {N,M,L,C,P,ids,sp,pc,edge,roads,createGame,applyAction,legalActions,supply,moves,march,mods,battle,escape,resolve,applyLoss,settle,event,interrupt,reactable,warlord,japan,reinforce,arrive,round,after,nextRound,check,join,take,dip,grayStrike,playOptions,canAir,run}",
 )(D);
 
 let passed = 0;
@@ -410,18 +410,18 @@ check("IJA port feeders advance along axis and already-held ports push forward o
   E.applyAction(s, pickJinan);
   assert.ok(s.b[26].s === 3 || s.b[30].s === 3, "IJA Area Army at Qingdao (28) must advance to Jinan (26) on J15");
 
-  // Reinforce already-held IJA Guangzhou (69) with >=6 SP immediately triggers fork [Shaoguan 67 / Shantou 68]
+  // Fresh landing at empty Guangzhou (69) on J07 immediately advances Axis 4 (fork: Shaoguan 67 / Shantou 68)!
   const s2 = E.createGame(2, 0, 151);
-  s2.b[69] = { s: 3, n: 4, g: 0, u: 0, l: ["J08"], a: 0, e: 0 };
-  s2.f[69] = 3;
+  s2.b[69] = { s: 0, n: 0, g: 0, u: 0, l: [], a: 0, e: 0 };
+  s2.f[69] = 0;
   s2.b[67] = { s: 0, n: 0, g: 0, u: 0, l: [], a: 0, e: 0 };
-  s2.q = [{ k: "advance" }];
-  E.japan(s2, "J07");
-  assert.equal(s2.q[0]?.kind, "ijaFork", "Guangzhou (69) reinforce-push must prompt fork [Shaoguan 67 / Shantou 68]");
+  s2.q = [{ k: "auto", id: "J07" }, { k: "advance" }];
+  E.run(s2);
+  assert.equal(s2.q[0]?.kind, "ijaFork", "Landing at Guangzhou (69) must immediately advance Axis 4 (fork Shaoguan 67 / Shantou 68)");
   const pickShaoguan = E.legalActions(s2).find((a) => a.v === 67);
-  assert.ok(pickShaoguan, "Shaoguan (67) must be offered at Guangzhou fork");
+  assert.ok(pickShaoguan, "Shaoguan (67) must be offered at Guangzhou fork after landing");
   E.applyAction(s2, pickShaoguan);
-  assert.equal(s2.b[67].s, 3, "Reinforcing already-held Guangzhou (69) to >=6 SP must immediately push into Shaoguan (67)");
+  assert.equal(s2.b[67].s, 3, "Fresh landing at Guangzhou (69) must push Axis 4 into Shaoguan (67) on the same card");
 
   // Guerrilla / OOS stack cannot illegally enter T8 surrender garrison (s == 5)
   const s3 = E.createGame(2, 0, 152);
