@@ -498,7 +498,7 @@ function scale(v, a, b) {
   let m = $(".map");
   a ??= m.clientWidth / 2;
   b ??= m.clientHeight / 2;
-  let k = Math.max(Math.min(0.1, overview(m)[2]), Math.min(1.48, zoom * v));
+  let k = Math.max(Math.min(0.1, overview(m)[2]), Math.min(2.2, zoom * v));
   dx = a - ((a - dx) * k) / zoom;
   dy = b - ((b - dy) * k) / zoom;
   zoom = k;

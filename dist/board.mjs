@@ -1,4 +1,4 @@
-// Native 300 dpi print coordinates. One A1 space is 210 × 210; its terrain starts at y + 41.
+// Logical 300 dpi print coordinates (backed by native 600 dpi 2048 px tiles). One A1 space is 210 × 210; its terrain starts at y + 41.
 import { N, ids } from "./engine.mjs";
 export const W = 9933,
   H = 7016,
@@ -15,8 +15,8 @@ export function viewport(m, dx, dy, zoom) {
   world.style.transform = "translate(" + dx + "px," + dy + "px)";
   world.classList.toggle("overview", zoom < 0.27);
   const visible = new Set();
-  // Keep the print underlay even while the full-resolution pieces are loading.
-  if (zoom >= 0.2 || (zoom >= 0.12 && devicePixelRatio > 1.5)) {
+  // Keep the print underlay even while the full-resolution 600 dpi pieces are loading.
+  if (zoom >= 0.16 || (zoom >= 0.1 && devicePixelRatio > 1.2)) {
     const start = (d) => Math.max(0, Math.floor((-d / zoom - 110) / size) * size);
     for (let u = start(dx); u < Math.min(W, (w - dx) / zoom + 110); u += size) {
       for (let v = start(dy); v < Math.min(H, (h - dy) / zoom + 110); v += size) {
@@ -38,7 +38,7 @@ export function viewport(m, dx, dy, zoom) {
       width: (100 * Math.min(W - u, size)) / W + "%",
       height: (100 * Math.min(H - v, size)) / H + "%",
     });
-    tile.src = "art/a1/" + key + ".webp";
+    tile.src = "art/a1/" + key + ".webp?v=600";
     bg.append(tile);
   }
 }

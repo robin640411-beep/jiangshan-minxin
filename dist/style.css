@@ -605,7 +605,7 @@ dialog::backdrop {
   height: 100%;
 }
 .terrain {
-  background: #eee5ca url(art/a1/overview.webp) center/100% 100% no-repeat;
+  background: #eee5ca url(art/a1/overview.webp?v=600) center/100% 100% no-repeat;
   pointer-events: none;
 }
 .terrain img {
