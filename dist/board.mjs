@@ -52,6 +52,15 @@ export function overview(m) {
   const [l, r, t, b] = bounds,
     w = m.clientWidth,
     h = m.clientHeight;
+  const board = m.closest(".compact");
+  if (board) {
+    const bare = board.classList.contains("map-only");
+    const top = bare ? 6 : m.querySelector(".layers").getBoundingClientRect().bottom + 5;
+    const bottom = bare ? h - 6 : board.querySelector(".dock").getBoundingClientRect().top - 5;
+    const right = bare ? w - 6 : m.querySelector(".maptools").getBoundingClientRect().left - 5;
+    const z = Math.max(0.015, Math.min((right - 6) / (r - l), (bottom - top) / (b - t)));
+    return [(right + 6 - (l + r) * z) / 2, (bottom + top - (t + b) * z) / 2, z];
+  }
   const z = Math.max(0.02, Math.min((w - 22) / (r - l), (h - 59) / (b - t)));
   return [(w - (l + r) * z) / 2, (h + 37 - (t + b) * z) / 2, z];
 }

@@ -1509,3 +1509,524 @@ dialog::backdrop {
     height: 39px;
   }
 }
+
+/* Compact play area. The two drawers float above the same full-viewport map. */
+.dock,
+.restore-map,
+.bar .wide-map,
+.mobile-status {
+  display: none;
+}
+.board.compact {
+  --top: env(safe-area-inset-top, 0px);
+  --edge: max(8px, env(safe-area-inset-left, 0px));
+  --right: max(8px, env(safe-area-inset-right, 0px));
+  --bottom: max(8px, env(safe-area-inset-bottom, 0px));
+  --dockH: 50px;
+  --drawerW: min(500px, calc(100% - var(--edge) - var(--right)));
+  --base: calc(var(--bottom) + var(--dockH) + 6px);
+  position: fixed;
+  inset: 0;
+  display: block;
+  isolation: isolate;
+}
+.compact .battlefield,
+.compact .map {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.compact .bar {
+  position: absolute;
+  z-index: 5;
+  left: 0;
+  right: 0;
+  top: 0;
+  padding: var(--top) var(--right) 0 var(--edge);
+  background: #10241ff5;
+  gap: 2px;
+  flex-wrap: nowrap;
+  min-height: 0;
+}
+.compact .bar .flex {
+  gap: 3px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.compact .bar .title,
+.compact .bar .tools span,
+.compact .legend,
+.compact .recent {
+  display: none;
+}
+.compact .bar .tools {
+  gap: 0;
+}
+.compact .bar button,
+.compact .bar .tools button {
+  padding: 0 8px;
+  height: 42px;
+  min-width: 36px;
+  font-size: 14px;
+}
+.compact .bar .tools svg,
+.compact .bar svg {
+  margin: 0;
+}
+.compact .bar .wide-map {
+  display: block;
+  color: var(--gold);
+}
+.compact .bar .track {
+  gap: 3px;
+  order: 0;
+  width: auto;
+}
+.compact .bar .track button {
+  font-size: 13px;
+  border: none;
+  padding: 0 4px;
+}
+.compact .bar .track b {
+  font-size: 16px;
+}
+.compact .layers {
+  top: calc(var(--top) + 50px);
+  left: var(--edge);
+  right: var(--right);
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+.compact .layers button {
+  font-size: 14px;
+  white-space: nowrap;
+  padding: 6px clamp(4px, 1.6vw, 9px);
+  min-height: 35px;
+}
+.compact .maptools {
+  bottom: var(--base);
+  right: var(--right);
+  gap: 4px;
+}
+.compact .maptools button {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+}
+.compact .dock,
+.compact .side,
+.compact .strip {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: var(--drawerW);
+  z-index: 6;
+  border: 1px solid #d4b97b80;
+  border-radius: 12px;
+  box-shadow: 0 3px 14px #14201c45;
+  background: #142823fa;
+  overscroll-behavior: contain;
+}
+.compact .dock {
+  display: flex;
+  align-items: stretch;
+  bottom: var(--bottom);
+  height: var(--dockH);
+  padding: 3px;
+  gap: 3px;
+}
+.dock button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 15px;
+  border: 0;
+  border-radius: 8px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+.dock button svg {
+  margin: 0;
+  width: 19px;
+  height: 19px;
+}
+.dock .dock-actions {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  gap: 10px;
+}
+.dock-actions strong {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--gold);
+}
+.dock .phase {
+  font-size: 14px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  border-left: 1px solid #ffffff38;
+  padding-left: 10px;
+}
+.dock .phase .dot {
+  width: 8px;
+  height: 8px;
+  margin: 0 8px 1px 3px;
+}
+.dock .dock-cards {
+  background: #30443b;
+}
+.dock-cards b {
+  font: bold 16px Georgia;
+  background: #f7eacb;
+  color: #152b26;
+  min-width: 21px;
+  padding: 2px;
+  border-radius: 5px;
+}
+.dock .ready,
+.dock .pending {
+  background: #75411f;
+  box-shadow: inset 0 0 0 1px #edbf7788;
+}
+.dock button[aria-expanded="true"] {
+  background: #e9c789;
+  color: #1b3028;
+}
+.dock button[aria-expanded="true"] strong {
+  color: inherit;
+}
+.dock button[aria-expanded="true"] .phase {
+  border-color: #182a2545;
+}
+.compact .side,
+.compact .strip {
+  display: none;
+  bottom: var(--base);
+  top: auto;
+  min-height: 0;
+  max-height: min(45dvh, 430px);
+  padding: 0;
+}
+.compact[data-drawer="actions"] .side {
+  display: block;
+}
+.compact[data-drawer="cards"] .strip {
+  display: flex;
+  min-height: 96px;
+  gap: 6px;
+  padding: 6px 9px;
+}
+.compact .side .banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  min-height: 42px;
+}
+.compact .side .banner small {
+  display: none;
+}
+.compact .side .banner h3 {
+  font-size: 16px;
+  margin: 0;
+  text-align: right;
+}
+.compact .sideinner {
+  padding: 10px 12px;
+}
+.compact .side .options button {
+  min-height: 43px;
+}
+.compact .side .list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 7px;
+}
+.compact .side .list button {
+  margin: 0;
+  min-height: 43px;
+  line-height: 1.4;
+  font-size: 14px;
+  padding: 7px;
+}
+.compact .side .list button:only-child {
+  grid-column: 1/-1;
+}
+.compact .deck {
+  flex: 0 0 50px;
+  font-size: 12px;
+}
+.compact .deck img {
+  display: block;
+  width: 38px;
+}
+.compact .hand {
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+}
+.compact .hand button {
+  flex-basis: 99px;
+  scroll-snap-align: start;
+}
+.compact .hand .thumb {
+  height: 26px;
+}
+.compact .officers {
+  left: var(--edge);
+}
+.compact.map-only :is(.bar, .layers, .maptools, .dock, .officers) {
+  display: none;
+}
+.compact.map-only .restore-map {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  top: calc(var(--top) + 8px);
+  right: var(--right);
+  width: 44px;
+  height: 44px;
+  z-index: 7;
+  border-radius: 12px;
+  background: #102520e6;
+  border-color: #fcdf9fa3;
+  box-shadow: 0 2px 8px #0002;
+}
+.restore-map svg {
+  margin: 0;
+}
+@media (max-width: 760px) {
+  .compact .bar .track {
+    display: none;
+  }
+  .compact .bar .mobile-status {
+    display: block;
+  }
+}
+@media (max-width: 365px) {
+  .compact .bar .tools button,
+  .compact .bar button {
+    padding: 0 4px;
+    min-width: 32px;
+  }
+  .compact .bar .flex,
+  .compact .bar button {
+    font-size: 13px;
+  }
+  .compact .layers button {
+    padding: 4px;
+    font-size: 13px;
+  }
+  .compact .dock button {
+    padding: 0 7px;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .board.compact {
+    --drawerW: min(410px, calc(100% - var(--edge) - var(--right) - 54px));
+    --dockH: 46px;
+  }
+  .compact .side,
+  .compact .dock,
+  .compact .strip {
+    left: var(--edge);
+    transform: none;
+  }
+  .compact .side {
+    max-height: calc(100dvh - var(--top) - var(--base) - 97px);
+  }
+  .compact[data-drawer="cards"] .strip {
+    width: min(770px, calc(100% - var(--edge) - var(--right) - 52px));
+  }
+  .compact .maptools {
+    bottom: var(--bottom);
+  }
+  .compact .bar .track .dot {
+    margin: 0 6px 0 3px;
+  }
+  .compact .layers button {
+    padding: 4px 8px;
+  }
+  .compact .hand > button {
+    min-height: 74px;
+    height: 74px;
+  }
+  .compact .deck img,
+  .compact .hand .thumb {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .compact[data-drawer="actions"] .side,
+  .compact[data-drawer="cards"] .strip {
+    animation: reveal 0.16s ease-out;
+  }
+  @keyframes reveal {
+    from {
+      opacity: 0;
+      translate: 0 10px;
+    }
+    to {
+      opacity: 1;
+      translate: 0 0;
+    }
+  }
+}
+
+/* Observer controls do not obscure the current action when the explanation is collapsed. */
+.watching .strip {
+  min-height: 98px;
+  padding: 9px 18px;
+  background: #10231f;
+}
+.watch-brief,
+.dock .watch-brief {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  text-align: left;
+  min-width: 0;
+  flex: 1;
+  gap: 1px;
+  font-size: 16px;
+}
+.watch-brief > * {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.watch-brief small,
+.watch-text small {
+  font-size: 14px;
+  color: #bdd1c8;
+}
+.watch-next {
+  min-width: 146px;
+}
+.watch-card {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  border: 0;
+  background: #253a34;
+  gap: 12px;
+  text-align: left;
+  padding: 8px;
+  margin: 8px 0 12px;
+}
+.watch-card img {
+  width: 56px;
+  border-radius: 3px;
+}
+.watch-card strong {
+  display: block;
+  font-size: 15px;
+  margin-top: 4px;
+}
+.watch-text h3 {
+  margin: 14px 0 8px;
+  font-size: 18px;
+}
+.watch-text p {
+  line-height: 1.6;
+  margin: 6px 0;
+}
+.watch-action {
+  font-size: 17px;
+}
+.watch-cost {
+  display: block;
+  background: #101e1b;
+  padding: 8px 10px;
+  border-left: 3px solid var(--gold);
+}
+.watch-upcoming {
+  padding: 10px 0;
+  color: #f3d395;
+  border-bottom: 1px solid var(--line);
+}
+.watch-effects {
+  color: #d5dfd9;
+  font-size: 15px;
+}
+.watch-text .eventlog {
+  font-size: 14px;
+}
+.watching.compact {
+  --dockH: 84px;
+  --drawerW: min(540px, calc(100% - var(--edge) - var(--right)));
+}
+.watching.compact .dock .watch-brief {
+  font-size: 14px;
+  padding: 2px 6px;
+  gap: 2px;
+}
+.watch-label {
+  float: right;
+  margin-left: 4px;
+  border-bottom: 1px solid currentColor;
+  font-weight: 500;
+  color: #fff0cb;
+}
+.watching.compact .watch-brief[aria-expanded="true"] {
+  background: #344d44;
+  color: #fff8e5;
+}
+.watching.compact .watch-brief[aria-expanded="true"] strong {
+  color: var(--gold);
+}
+.watching.compact .watch-brief small {
+  color: #e4eee8;
+}
+.watching.compact .watch-next {
+  min-width: 78px;
+  padding: 0 8px;
+  letter-spacing: 0.04em;
+}
+.watching.compact .side .banner {
+  min-height: 36px;
+  padding: 6px 12px;
+}
+.watching.compact .watch-text {
+  padding-top: 6px;
+}
+.watching.compact .watch-card img {
+  width: 38px;
+}
+.watching.compact .watch-card {
+  padding: 6px;
+  margin: 4px 0;
+}
+.watching.compact .watch-card strong {
+  margin: 0;
+}
+@media (max-width: 720px) {
+  .modes {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .modes button {
+    min-height: 43px;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .watching.compact {
+    --drawerW: min(490px, calc(100% - var(--edge) - var(--right) - 52px));
+    --dockH: 76px;
+  }
+  .watching.compact .side {
+    max-height: calc(100dvh - var(--top) - var(--base) - 52px);
+  }
+  .watching.compact .watch-brief {
+    line-height: 1.35;
+  }
+}

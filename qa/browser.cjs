@@ -25,7 +25,7 @@ const { chromium } = require(
       let snap = async (v) => p.screenshot({ path: "/private/tmp/jsmx" + width + v + ".png" }),
         click = (k) =>
           p
-            .locator('[data-do="' + k + '"]')
+            .locator('[data-do="' + k + '"]:visible')
             .first()
             .click(),
         state = async () => p.evaluate(() => JSON.parse(localStorage.getItem("jsmx-v1-0")));
@@ -83,6 +83,7 @@ const { chromium } = require(
       let v = await state(),
         n = 0;
       while (v.q[0].k != "play" && n++ < 8) {
+        if (width < 1000 && !(await p.locator(".side").isVisible())) await click("actions");
         let sk = p.locator(".side .options .sel").first();
         await sk.click();
         if (await p.locator("[data-do=unlock]").count()) await click("unlock");
@@ -98,6 +99,7 @@ const { chromium } = require(
           document.querySelector(".map").clientHeight,
         ]),
       );
+      if (width < 1000) await click("cards");
       await p.locator(".hand button").first().click();
       await snap("hand");
       console.log(
@@ -162,6 +164,7 @@ const { chromium } = require(
     await p.click("[data-do=sc3]");
     await p.click("[data-do=mode1]");
     await p.click("[data-do=start]");
+    await p.click("[data-do=actions]");
     await p.waitForSelector(".side .options .sel");
     console.log("human ready", await p.locator(".banner").textContent());
   } finally {

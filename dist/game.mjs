@@ -1,4 +1,5 @@
 import * as E from "./engine.mjs";
+import { watchStep, verifyWatch } from "./watch.mjs";
 import { W, H, x, y, route, viewport, overview } from "./board.mjs";
 import {
   N,
@@ -31,6 +32,8 @@ const $ = (q) => document.querySelector(q),
   app = $("#app"),
   dialog = $("dialog"),
   paths = {
+    expand: "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6",
+    shrink: "M9 3v6H3m12-6v6h6m0 6h-6v6M9 21v-6H3",
     book: "M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21",
     user: "M9 12a4 4 0 1 0 0-8 4 4 0 1 0 0 8M2 21a7 7 0 0 1 14 0M16 5a4 4 0 0 1 0 7M18 15q4 1 4 6",
     card: "M6 3h13v18H6zM3 5v14M10 8h5m-5 5h5",
@@ -89,8 +92,94 @@ let s = null,
   fit = false,
   tip = true,
   preview = 0;
-const human = () => !s.end && (!s.mode || s.mode == s.q[0].h),
-  turn = () => s.q[0]?.h || s.mode || 1;
+const watching = () => s?.mode === 3,
+  human = () => !watching() && !s.end && (!s.mode || s.mode == s.q[0].h),
+  turn = () => s.q[0]?.h || (watching() ? s.watch?.entries[0]?.h : s.mode) || 1;
+
+// The map keeps its own camera while a compact screen shows one drawer at a time.
+const mobile = matchMedia(
+  "(max-width: 720px), (max-width: 960px) and (max-height: 540px), (pointer: coarse) and (max-width: 1024px) and (max-height: 600px)",
+);
+let drawer = "",
+  mapOnly = false,
+  ownFull = false,
+  mapWidth = 0,
+  mapHeight = 0;
+function refreshDock() {
+  const board = $(".board");
+  if (!board) return;
+  board.classList.toggle("compact", mobile.matches);
+  board.classList.toggle("map-only", mobile.matches && mapOnly);
+  board.dataset.drawer = mobile.matches ? drawer : "";
+  board.classList.toggle("watching", watching());
+  if (watching()) {
+    renderWatchBar();
+    return;
+  }
+  const t = s.q[0],
+    concealed = !mode && turn() != view && !s.end;
+  const waiting = human() && ["react", "evade", "support", "choice", "bid"].includes(t?.k);
+  const picking = human() && t?.k === "play" && !hand;
+  const prompt = s.end
+    ? "終局結算"
+    : concealed
+      ? "換手中"
+      : !human()
+        ? "電腦推演中"
+        : hand
+          ? filter
+            ? acts[filter] + " · 選擇目標"
+            : C[hand].title
+          : promptText(s);
+  const amount = concealed || !view || s.end ? 0 : s.hand[view].length;
+  const active = drawer === "actions",
+    showHand = drawer === "cards";
+  $(".dock").innerHTML =
+    `<button data-do="actions" class="dock-actions${waiting ? " pending" : ""}" aria-expanded="${active}" aria-controls="orders">
+ <strong>${icon("log")}${active ? "收起" : "操作"}</strong><span class="phase" aria-live="polite">${s.end ? "" : dot(turn())}${chosen && !concealed && !s.end ? name(chosen) + " · " : ""}${prompt}</span></button>
+ <button data-do="cards" aria-expanded="${showHand}" aria-controls="cards" class="dock-cards${picking ? " ready" : ""}" ${concealed || s.end ? "disabled" : ""}>${icon("card")}${showHand ? "收起" : "手牌"} <b>${amount}</b></button>`;
+}
+function setDrawer(next) {
+  if (!mobile.matches || !s) return;
+  if (next) $(".officers")?.remove();
+  drawer = next;
+  refreshDock();
+}
+function toggleMapOnly(enabled) {
+  mapOnly = enabled;
+  drawer = "";
+  $(".officers")?.remove();
+  refreshDock();
+  if (enabled && document.fullscreenEnabled && !document.fullscreenElement) {
+    document.documentElement
+      .requestFullscreen()
+      .then(() => {
+        ownFull = !!document.fullscreenElement;
+        if (ownFull && !mapOnly) document.exitFullscreen().catch(() => {});
+      })
+      .catch(() => {});
+  } else if (!enabled && ownFull && document.fullscreenElement) {
+    document.exitFullscreen().catch(() => {});
+  }
+  if (fit) transform();
+}
+document.addEventListener("fullscreenchange", () => {
+  if (!document.fullscreenElement && ownFull) {
+    ownFull = false;
+    if (mapOnly) toggleMapOnly(false);
+  }
+});
+mobile.addEventListener("change", () => {
+  if (!s) return;
+  toggleMapOnly(false);
+  transform();
+});
+document.addEventListener("keydown", (e) => {
+  if (!s || dialog.open || e.key !== "Escape") return;
+  if (mapOnly) toggleMapOnly(false);
+  else setDrawer("");
+});
+
 function toast(msg) {
   let el = $("#toast");
   el.textContent = msg;
@@ -172,15 +261,23 @@ function lobby() {
       )
       .join("") +
     '</div><div class="pick"><div class="modes">' +
-    [1, 2, 0]
+    [1, 2, 0, 3]
       .map((h) =>
-        btn("mode" + h, h ? dot(h) + "執掌" + side[h] : icon("user") + "同機雙人", mode == h ? "sel" : ""),
+        btn(
+          "mode" + h,
+          h === 3 ? "AI 觀戰" : h ? dot(h) + "執掌" + side[h] : icon("user") + "同機雙人",
+          mode == h ? "sel" : "",
+        ),
       )
       .join("") +
     "</div>" +
-    btn("start", "開始戰役", "primary") +
+    btn("start", mode === 3 ? "開始觀戰" : "開始戰役", "primary") +
     '</div><div class="foot">' +
-    (mode ? "單人對戰　·　" + side[3 - mode] + "由深思型 AI 指揮" : "雙人對戰　·　換手時隱藏手牌") +
+    (mode === 3
+      ? "雙方由深思型 AI 指揮，按「下一步」逐點觀戰"
+      : mode
+        ? "單人對戰　·　" + side[3 - mode] + "由深思型 AI 指揮"
+        : "雙人對戰　·　換手時隱藏手牌") +
     "　·　自動儲存進度</div></div></section>";
 }
 const intro = [
@@ -192,7 +289,7 @@ const intro = [
 function guide() {
   modal(
     "指揮官指南",
-    "<p>先選劇本，再選擇國府、中共或同機雙人。遊戲自動記錄每一步，隨時可以離開。</p><p>兵力圖層顯示主官或部隊算子，圓形數字是全格兵力。疊邊代表還有其他將領，金色旗帶代表兵團。點算子展開全體將領，金框標出主官。兩指或滾輪可放大。全圖縮小時點一格可直接放大。原圖可查看印刷版，兩側印刷表格僅供參照，實際數值以遊戲面板為準。</p>" +
+    "<p>先選劇本，再選擇國府、中共、同機雙人或 AI 觀戰。觀戰時按「下一步」推進一次決策或最多 1 MP，點說明欄查看牌面與本步結果。遊戲自動記錄每一步，隨時可以離開。</p><p>兵力圖層顯示主官或部隊算子，圓形數字是全格兵力。疊邊代表還有其他將領，金色旗帶代表兵團。點算子展開全體將領，金框標出主官。兩指或滾輪可放大。全圖縮小時點一格可直接放大。手機點下方「操作」或「手牌」可展開，再點一次或碰觸地圖即可收起。選牌後會切至操作。右上角的四角圖示可隱藏工具列，再點即可返回。原圖可查看印刷版，兩側印刷表格僅供參照，實際數值以遊戲面板為準。</p>" +
       [
         "首回合可免費調動 4 SP。先點出發地，再點目的地，或選「完成調動」直接發牌。艦隊也可以維持原駐地。",
         "點下方手牌，選擇事件或行動。行動點（OC）至少等於主官星級才能啟動。使用敵方牌的行動點不會觸發敵方事件。",
@@ -307,7 +404,7 @@ function saves() {
               " · 第 " +
               a.t +
               " 回合 · " +
-              (a.end ? "已結束" : a.mode ? "玩家執掌" + side[a.mode] : "雙人")
+              (a.end ? "已結束" : a.mode === 3 ? "AI 觀戰" : a.mode ? "玩家執掌" + side[a.mode] : "雙人")
             : "空白") +
           '</p><div class="options">' +
           (a ? btn("load" + i, "讀取") : "") +
@@ -331,6 +428,9 @@ function persist(i = 0) {
 }
 function start(state) {
   stop();
+  drawer = "";
+  mapOnly = false;
+  mapWidth = mapHeight = 0;
   lock = false;
   dialog.close();
   dialog.innerHTML = "";
@@ -340,7 +440,7 @@ function start(state) {
   hand = filter = panel = "";
   origin = chosen = 0;
   paused = false;
-  view = mode;
+  view = watching() ? 0 : mode;
   latest = s.report?.seq || 0;
   layer = 0;
   tip = true;
@@ -352,19 +452,31 @@ function start(state) {
     btn("focus", "◎", "", "定位") +
     '</div><div class="legend">' +
     [1, 2, ...(sc == 2 ? [3] : sc == 1 ? [4] : [])].map(lab).join("") +
-    '</div></div><aside class="side"></aside></div><div class="strip"></div></div>';
+    '</div></div><aside class="side" id="orders"></aside></div><div class="strip" id="cards"></div><nav class="dock" aria-label="戰局操作"></nav>' +
+    btn("restore", icon("shrink"), "restore-map", "返回操作介面") +
+    "</div>";
   persist();
   render();
   bindMap();
-  focus(sc == 1 ? 63 : sc == 2 ? 41 : 30);
+  focus((watching() && s.watch?.entries[0]?.at) || (sc == 1 ? 63 : sc == 2 ? 41 : 30));
+  if (watching() && s.watch?.entries[0]?.from) followWatch(s.watch.entries[0]);
   schedule();
 }
 function transform() {
   const m = $(".map");
   if (!m) return;
+  // Keep the same point at the center on rotation or when browser chrome changes height.
+  if (!fit && mapWidth && mapHeight) {
+    dx += (m.clientWidth - mapWidth) / 2;
+    dy += (m.clientHeight - mapHeight) / 2;
+  }
+  mapWidth = m.clientWidth;
+  mapHeight = m.clientHeight;
   if (fit) [dx, dy, zoom] = overview(m);
-  dx = Math.min(m.clientWidth * 0.3, Math.max(m.clientWidth * 0.7 - W * zoom, dx));
-  dy = Math.min(m.clientHeight * 0.3, Math.max(m.clientHeight * 0.7 - H * zoom, dy));
+  if (!fit) {
+    dx = Math.min(m.clientWidth * 0.3, Math.max(m.clientWidth * 0.7 - W * zoom, dx));
+    dy = Math.min(m.clientHeight * 0.3, Math.max(m.clientHeight * 0.7 - H * zoom, dy));
+  }
   viewport(m, dx, dy, zoom);
 }
 function focus(i, reset = true) {
@@ -372,7 +484,9 @@ function focus(i, reset = true) {
   if (!m) return;
   fit = false;
   if (reset) zoom = m.clientWidth < 660 ? 0.51 : Math.max(0.52, Math.min(0.63, m.clientWidth / 1800));
-  dx = m.clientWidth / 2 - x(i) * zoom;
+  mapWidth = m.clientWidth;
+  mapHeight = m.clientHeight;
+  dx = mapWidth / 2 - x(i) * zoom;
   dy = m.clientHeight / 2 - y(i) * zoom;
   transform();
 }
@@ -404,6 +518,7 @@ function bindMap() {
   };
   m.onpointerdown = (e) => {
     if (e.target.closest("button")) return;
+    if (drawer) setDrawer("");
     drag = !!p.size;
     p.set(e.pointerId, [e.clientX, e.clientY]);
     last = center();
@@ -517,6 +632,16 @@ function mapDraw() {
           );
         })
         .join("");
+  const trace = watching() && s.watch?.entries[0];
+  if (!original && trace?.from && trace.at && trace.from !== trace.at) {
+    roads += route(
+      trace.from,
+      trace.at,
+      'class="watch-route" stroke="#aa351d" stroke-width="13" ' +
+        (s.watch.pending ? 'stroke-dasharray="21 10" ' : "") +
+        'marker-end="url(#arrow)"',
+    );
+  }
   if (layer === 5)
     roads += M.meta.ija_advance_axes
       .map((v) =>
@@ -569,7 +694,7 @@ function mapDraw() {
           : v
             ? `<circle class="control" cx="72" cy="12" r="17"/>`
             : "";
-      return `<g data-city="${i}" class="node s${v}${army ? " army" : ""}${!original && targets.has(i) ? " legal" : ""}${!original && chosen === i ? " selected" : ""}" transform="translate(${x(i)} ${y(i)})" aria-label="${label}">
+      return `<g data-city="${i}" class="node s${v}${army ? " army" : ""}${!original && targets.has(i) ? " legal" : ""}${!original && (chosen || trace?.at) === i ? " selected" : ""}" transform="translate(${x(i)} ${y(i)})" aria-label="${label}">
       <title>${label}</title>
       <rect class="active-edge" x="-109" y="-109" width="218" height="218"/>
       ${
@@ -590,7 +715,7 @@ function mapDraw() {
     roads +
     nodes;
   $(".officers")?.remove();
-  if (!layer && chosen && s.b[chosen].l.length > 1) showOfficers(chosen);
+  if (!mapOnly && !drawer && !layer && chosen && s.b[chosen].l.length > 1) showOfficers(chosen);
   $(".layers").innerHTML = [
     "兵力",
     "省控",
@@ -654,6 +779,15 @@ function showOfficers(i) {
     "</div>";
   // Use a sibling of the drag surface so a swipe can scroll the officer list independently.
   map.after(row);
+  if (mobile.matches) {
+    const rect = map.getBoundingClientRect(),
+      mtop = $(".layers").getBoundingClientRect().bottom - rect.top + 7,
+      bottom = rect.bottom - $(".dock").getBoundingClientRect().top + 7;
+    row.style.maxWidth = Math.max(130, map.clientWidth - 86) + "px";
+    if (y(i) * zoom + dy > (mtop + map.clientHeight - bottom) / 2) row.style.top = mtop + "px";
+    else row.style.bottom = bottom + "px";
+    return;
+  }
   row.style.maxWidth = map.clientWidth - 76 + "px";
   row.style.bottom = $(".battlefield").clientHeight - map.clientHeight + 8 + "px";
   if (y(i) * zoom + dy > map.clientHeight - 172 && map.clientHeight >= 320) {
@@ -665,6 +799,10 @@ function showOfficers(i) {
 function tapCity(i) {
   if (zoom < 0.27) {
     focus(i);
+    return;
+  }
+  if (mapOnly) {
+    focus(i, false);
     return;
   }
   select(i);
@@ -956,6 +1094,148 @@ function controls() {
   } else text += list(a);
   return text + sel;
 }
+function watchHeader(e) {
+  return e
+    ? dot(e.h) +
+        side[e.h] +
+        " AI　" +
+        (e.card
+          ? (e.owner !== e.h ? "回應" + side[e.owner] + " " : "") + e.card + " " + C[e.card].title
+          : "第 " + e.turn + " 回合 · 第 " + e.round + " 輪")
+    : "AI 觀戰 · 雙方就位";
+}
+function watchHistory() {
+  return (
+    "<h3>觀戰紀錄 · 最近 30 步</h3>" +
+    (s.watch?.entries || [])
+      .map(
+        (e) =>
+          '<div class="eventlog"><small>第 ' +
+          e.step +
+          " 步　" +
+          watchHeader(e) +
+          "</small><p>" +
+          e.use +
+          " " +
+          e.action +
+          "</p><strong>" +
+          (e.mp || e.battle || "") +
+          "</strong></div>",
+      )
+      .join("")
+  );
+}
+function watchPrompt() {
+  if (s.end) return (s.end.w ? side[s.end.w] + "勝利" : "和局") + " · " + s.end.reason;
+  if (s.watch?.pending) return "繼續支付移動力，付清後結算";
+  return side[turn()] + " AI · " + promptText(s);
+}
+function renderWatchBar() {
+  const e = s.watch?.entries[0],
+    compact = mobile.matches;
+  const title = e ? watchHeader(e) : "AI 觀戰 · 按下一步開始";
+  const summary = e
+    ? (e.use && !e.mp && !e.use.endsWith("後續行動") ? e.use + " · " : "") + e.action
+    : watchPrompt();
+  const note =
+    e?.mp || e?.battle || (s.end ? watchPrompt() : e ? "接著　" + watchPrompt() : "雙方使用深思型 AI");
+  const trigger = compact ? "button" : "div";
+  const info =
+    "<" +
+    trigger +
+    ' class="watch-brief" ' +
+    (compact
+      ? 'data-do="actions" aria-controls="orders" aria-expanded="' + (drawer === "actions") + '"'
+      : "") +
+    "><strong>" +
+    (compact ? '<b class="watch-label">' + (drawer === "actions" ? "收起" : "說明") + "</b>" : "") +
+    title +
+    "</strong><span>" +
+    summary +
+    "</span><small>" +
+    (compact && e?.mp ? note.replace("本步 ", "").replaceAll("　", " ") : note) +
+    "</small></" +
+    trigger +
+    ">";
+  const next = s.end
+    ? btn("status", "結算", "primary watch-next")
+    : '<button data-do="next" class="primary watch-next" ' +
+      (busy ? 'disabled aria-busy="true"' : "") +
+      ">" +
+      (busy ? "推演中…" : "下一步") +
+      "</button>";
+  $(".dock").innerHTML = compact ? info + next : "";
+  $(".strip").innerHTML = compact ? "" : info + next;
+}
+function watchExplanation() {
+  const e = s.watch?.entries[0];
+  const title =
+    '<div class="banner between"><strong>AI 觀戰</strong><span>第 ' + (e?.step || 0) + " 步</span></div>";
+  let body = '<div class="sideinner watch-text" aria-live="polite">';
+  if (e) {
+    body += "<small>第 " + e.turn + " 回合 · 第 " + e.round + " 輪　" + side[e.h] + " AI</small>";
+    if (e.card)
+      body += btn(
+        "show:" + e.card,
+        '<img alt="" src="' +
+          cardImg(e.card) +
+          '"><span>' +
+          e.card +
+          " " +
+          C[e.card].title +
+          "<strong>" +
+          e.use +
+          "</strong></span>",
+        "watch-card",
+      );
+    body += '<p class="watch-action">' + e.action + "</p>";
+    if (e.mp) body += '<strong class="watch-cost">' + e.mp + "</strong>";
+    if (e.battle) body += btn("report", e.battle, "wide gold");
+    if (e.auto) body += btn("show:" + e.auto, "自動翻開 " + e.auto + " " + C[e.auto].title, "wide");
+    if (e.effects.length)
+      body += '<div class="watch-effects">' + e.effects.map((v) => "<p>" + v + "</p>").join("") + "</div>";
+  } else
+    body +=
+      "<h3>國府對中共</h3><p>按「下一步」讓 AI 執行一個決定。行軍每次最多支付 1 MP，付清後才移動。點牌名可查看原牌。</p>";
+  body += '<p class="watch-upcoming">' + (s.end ? "終局" : "接著") + "　" + watchPrompt() + "</p>";
+  if (chosen) body += detail(chosen);
+  if (s.end) body += btn("home", "回到主選單", "wide");
+  if (e) body += watchHistory();
+  return title + body + "</div>";
+}
+function followWatch(e) {
+  if (!e?.at) return;
+  const m = $(".map");
+  const from = e.from || e.at;
+  const spanX = (Math.abs(x(e.at) - x(from)) + 230) * zoom;
+  const spanY = (Math.abs(y(e.at) - y(from)) + 230) * zoom;
+  const top = mobile.matches ? $(".layers").getBoundingClientRect().bottom : 45;
+  const bottom = mobile.matches ? $(".dock").getBoundingClientRect().top : m.clientHeight - 40;
+  const right = mobile.matches ? m.clientWidth - 38 : m.clientWidth - 54;
+  // Frame both pieces when possible. On long routes track departure until arrival.
+  const both = spanX <= right && spanY <= bottom - top;
+  const i = s.watch.pending ? from : e.at;
+  dx = right / 2 - (both ? (x(e.at) + x(from)) / 2 : x(i)) * zoom;
+  dy = (top + bottom) / 2 - (both ? (y(e.at) + y(from)) / 2 : y(i)) * zoom;
+  transform();
+}
+function commitWatch(index) {
+  const saved = E.saveGame(s);
+  try {
+    const e = watchStep(s, index);
+    if (mapOnly) toggleMapOnly(false);
+    chosen = 0;
+    render();
+    $(".side").scrollTop = 0;
+    if (e.at && !fit) followWatch(e);
+    persist();
+  } catch (err) {
+    console.error(err);
+    s = E.loadGame(saved);
+    render();
+    toast("本步未完成，請重試");
+  }
+}
 function render() {
   let h = turn(),
     t = s.q[0],
@@ -977,10 +1257,19 @@ function render() {
     btn("status", "政治 " + (pol ? (pol > 0 ? "紅" : "藍") + "+" + Math.abs(pol) : "中立")) +
     (sc != 1 ? btn("status", "通膨 " + s.inf) : "") +
     '</div><div class="tools">' +
+    btn("status", "戰況", "mobile-status", "戰況") +
     tool("log", "戰報") +
     tool("book", "規則書") +
     tool("save", "存檔") +
+    btn("wideMap", icon("expand"), "wide-map", "全螢幕地圖") +
     "</div>";
+  if (watching()) {
+    $(".side").innerHTML = watchExplanation();
+    refreshDock();
+    mapDraw();
+    transform();
+    return;
+  }
   $(".side").innerHTML =
     '<div class="banner"><div class="between"><b>' +
     lab(h) +
@@ -1009,6 +1298,7 @@ function render() {
     $(".strip .hand").innerHTML = "";
     $(".sideinner").innerHTML = "";
   }
+  refreshDock();
   mapDraw();
   transform();
 }
@@ -1054,7 +1344,10 @@ function stats() {
       scenes[sc] +
       "　" +
       year(sc) +
-      "</h3><p>" +
+      "</h3><p>政治 " +
+      (s.pol ? (s.pol > 0 ? "紅" : "藍") + "+" + Math.abs(s.pol) : "中立") +
+      (sc !== 1 ? "　通膨 " + s.inf : "") +
+      "</p><p>" +
       intro[sc] +
       '</p><div class="ribbon">' +
       [1, 2]
@@ -1119,8 +1412,9 @@ function stop() {
   worker = null;
   busy = false;
 }
-function schedule() {
+function schedule(step = false) {
   if (!s || paused || busy) return;
+  if (watching() && !step) return;
   if (s.end) {
     modal(
       "終局 · " + (s.end.w ? side[s.end.w] + "勝利" : "和局"),
@@ -1146,7 +1440,9 @@ function schedule() {
     if (s.report && latest < s.report.seq && !dialog.open) report();
     return;
   }
+  if (watching() && s.watch?.pending) return commitWatch();
   busy = true;
+  if (watching()) renderWatchBar();
   let task = ++job;
   worker = new Worker("./worker.mjs", { type: "module" });
   worker.onmessage = ({ data }) => {
@@ -1158,12 +1454,18 @@ function schedule() {
     setTimeout(() => {
       if (task != job) return;
       busy = false;
+      if (watching()) return commitWatch(a?.index);
       play(a);
     }, 180);
   };
   worker.onerror = (e) => {
     console.error(e);
     stop();
+    if (watching()) {
+      renderWatchBar();
+      toast("運算中斷，請按下一步重試");
+      return;
+    }
     toast("運算中斷，正在重試");
     setTimeout(schedule, 1000);
   };
@@ -1186,6 +1488,8 @@ function play(a) {
   hand = filter = "";
   origin = 0;
   chosen = 0;
+  if (mapOnly && (s.end || human())) toggleMapOnly(false);
+  drawer = "";
   persist();
   render();
   $(".side").scrollTop = 0;
@@ -1229,6 +1533,12 @@ function doAction(a) {
 function command(k) {
   let [cmd, arg] = k.split(":"),
     n = +arg;
+  if (k === "next") {
+    if (!watching() || busy || s.end || dialog.open || paused || mapOnly) return;
+    return schedule(true);
+  }
+  if (k === "wideMap" || k === "restore") return toggleMapOnly(k === "wideMap");
+  if (k === "actions" || k === "cards") return setDrawer(drawer === k ? "" : k);
   if (cmd == "hideOfficers") return $(".officers")?.remove();
   if (cmd == "close") return dismiss();
   if (cmd == "guide") return guide();
@@ -1312,6 +1622,7 @@ function command(k) {
   if (k == "start" || k == "new") return start(createGame(sc, mode));
   if (k == "menu") {
     stop();
+    if (watching()) renderWatchBar();
     paused = true;
     panel = "paused";
     return modal(
@@ -1341,6 +1652,7 @@ function command(k) {
         (s.last ? btn("show:" + s.last, "最近牌面") : "") +
         btn("crt", "戰鬥表") +
         "</div>" +
+        (watching() ? watchHistory() + "<h3>戰役紀錄</h3>" : "") +
         s.log.map((t) => '<div class="eventlog">' + t + "</div>").join(""),
     );
   if (k == "report") return report();
@@ -1359,7 +1671,10 @@ function command(k) {
     fit = true;
     return transform();
   }
-  if (k == "focus") return focus(s.bat?.i || s.q[0]?.i || chosen || s.cap[turn()] || 41);
+  if (k == "focus")
+    return focus(
+      (watching() && s.watch?.entries[0]?.at) || s.bat?.i || s.q[0]?.i || chosen || s.cap[turn()] || 41,
+    );
   if (/^layer\d/.test(k)) {
     layer = +k[5];
     return mapDraw();
@@ -1381,6 +1696,7 @@ function command(k) {
       );
     }
     hand = arg;
+    if (mobile.matches) drawer = "actions";
     filter = "";
     chosen = 0;
     $(".hand")
@@ -1398,6 +1714,7 @@ function command(k) {
     return play(actions[n]);
   }
   if (k == "back") {
+    if (mobile.matches) drawer = "cards";
     filter = hand = "";
     chosen = 0;
   }
@@ -1411,7 +1728,8 @@ function command(k) {
   $(".side").scrollTop = 0;
 }
 function validReplay(d) {
-  if (![0, 1, 2].includes(d.mode) || !Number.isInteger(d.initial) || d.history.length > 6000) return false;
+  if (![0, 1, 2, 3].includes(d.mode) || !Number.isInteger(d.initial) || d.history.length > 6000) return false;
+  if (d.mode === 3) return verifyWatch(d);
   let v = createGame(d.sc, d.mode, d.initial);
   for (let a of d.history) applyAction(v, a);
   return JSON.stringify(v) == JSON.stringify(d);

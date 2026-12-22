@@ -1179,6 +1179,15 @@ function moves(s, t) {
     add(t.target, mp, "step", "事件突進");
   return a;
 }
+export function marchStrength(s, t, a = {}) {
+  const b = s.b[t.i];
+  return Math.min(
+    num(b),
+    t.limit || 100,
+    a.carry || 100,
+    b.a ? size(s, t.h) : !b.l.length || light(s, b) ? 3 : 6,
+  );
+}
 function march(s, t, a) {
   let { i, h } = t,
     { j, cmd, c } = a,
@@ -1216,11 +1225,7 @@ function march(s, t, a) {
     let next = s.q.find((q) => q.k == "campaign" && q.id == t.id);
     if (next) next.noTransport = true;
   }
-  let moving = take(
-    s,
-    b,
-    Math.min(t.limit || 100, a.carry || 100, b.a ? size(s, h) : !b.l.length || light(s, b) ? 3 : 6),
-  );
+  let moving = take(s, b, marchStrength(s, t, a));
   t.i = j;
   t.adjusted = 0;
   t.path.push(j);
@@ -3395,6 +3400,7 @@ export function applyAction(s, a, unchecked = false) {
 }
 export function getPlayerView(s, h) {
   let x = structuredClone({ ...s, log: [], history: [], seed: 0, initial: 0, sim: true });
+  delete x.watch;
   let v = 3 - h;
   x.hand[v] = Array(s.hand[v].length).fill("?");
   x.deck = Array(s.deck.length).fill("?");

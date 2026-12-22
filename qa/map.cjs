@@ -101,7 +101,7 @@ const assert = require("node:assert/strict");
       const c = p.locator('[data-city="' + center + '"]');
       await c.locator(".total .count").tap();
       assert.equal(await p.locator(".node.selected").getAttribute("data-city"), String(center));
-      assert.ok((await p.locator(".detail").innerText()).includes("總兵力"));
+      assert.ok((await p.locator(".detail").textContent()).includes("總兵力"));
       const s = await p.evaluate(() => JSON.parse(localStorage["jsmx-v1-0"]));
       if (s.b[center].l.length > 1) {
         assert.equal(await p.locator(".officer-list button").count(), s.b[center].l.length);
