@@ -1621,7 +1621,7 @@ function showAiReveal(resumeAfter = false) {
       r.turn +
       " 回合 · 第 " +
       r.round +
-      " 輪末（國共各出 1 張牌後翻開日軍卡）</span></div>" +
+      " 輪末（本輪出牌結束，翻開日軍卡）</span></div>" +
       '<div class="airev-main">' +
       '<img class="airev-card" src="' +
       cardImg(r.id) +

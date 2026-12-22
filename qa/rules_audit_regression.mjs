@@ -9,7 +9,7 @@ const code = fs
 const E = Function(
   "D",
   code.replace(/^import .+\n/, "").replace(/export /g, "") +
-    "\nreturn {N,M,L,C,P,ids,sp,pc,edge,roads,createGame,applyAction,legalActions,supply,moves,march,mods,battle,escape,resolve,applyLoss,settle,event,interrupt,reactable,warlord,japan,reinforce,arrive,after,nextRound,check,join,take,dip,grayStrike,playOptions,canAir}",
+    "\nreturn {N,M,L,C,P,ids,sp,pc,edge,roads,createGame,applyAction,legalActions,supply,moves,march,mods,battle,escape,resolve,applyLoss,settle,event,interrupt,reactable,warlord,japan,reinforce,arrive,round,after,nextRound,check,join,take,dip,grayStrike,playOptions,canAir}",
 )(D);
 
 let passed = 0;
@@ -325,6 +325,16 @@ check("Scenario II flips 1 IJA card every round (including T3 R1) and reshuffles
   assert.ok(s.q.some((x) => x.k === "auto" && ["J09", "J15"].includes(x.id)), "T3 R1 must flip an IJA card after reshuffling used pile");
   assert.equal(s.ai.length, 1, "Reshuffled 2 used cards and drew 1, leaving 1 in s.ai");
   assert.equal(s.used.length, 1, "Drawn operational card recycled to s.used");
+  // Also verify solo-side round (when KMT exhausted hand early via interrupts, CCP plays alone -> STILL flips 1 IJA card!)
+  const sSolo = E.createGame(2, 0, 126);
+  sSolo.t = 2;
+  sSolo.r = 6;
+  sSolo.first = 1;
+  sSolo.hand[1] = []; // KMT ran out early via interrupt cards
+  sSolo.hand[2] = ["S30"]; // CCP still has 1 card to play
+  sSolo.q = [];
+  E.round(sSolo);
+  assert.ok(sSolo.q.some((x) => x.k === "after"), "Solo-side round when opponent is out of cards MUST still schedule after() IJA flip");
 });
 
 // 20. Color-Die General Casualty Rule (6+6 = Killed permanently, 6+other = Wounded, Army Subordinate Shield, Anti-suicide)
