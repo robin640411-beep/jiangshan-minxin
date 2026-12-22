@@ -62,7 +62,7 @@ const icon = (k) => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + pa
     "<b>江</b><b>山</b><b>民</b><b>心</b>",
   ),
   dot = (h) => '<i class="dot s' + h + '"></i>',
-  cardImg = (id) => "art/cards/" + id + ".webp",
+  cardImg = (id) => "art/cards/" + id + ".webp" + (id.startsWith("J") ? "?v=5" : ""),
   portrait = (id, back) => "art/leaders/" + id + "_" + (back ? "back" : "front") + ".webp",
   lab = (h) => dot(h) + side[h],
   year = (i) => years[i],
@@ -864,7 +864,7 @@ function showCityPeek(i) {
   else if (n.resource_value >= 2) pills.push(`<span class="cp-pill">資源 ${n.resource_value}</span>`);
 
   const troops = [];
-  if (b.a) troops.push(`第 ${b.a} 兵團`);
+  if (b.a) troops.push(b.s == 3 ? `第 ${b.a} 方面軍` : `第 ${b.a} 兵團`);
   if (b.n) troops.push(`${b.s == 3 ? "日軍" : b.s == 2 ? "紅軍" : "中央軍"} ${b.n}`);
   if (b.g) troops.push(`${b.s == 5 ? "受降軍" : "地方軍"} ${b.g}`);
   if (b.u) troops.push(`游擊隊 ${b.u}`);
@@ -1034,7 +1034,7 @@ function detail(i) {
     (supply(s, h || turn()).has(i) ? "補給正常" : "斷補") +
     "</small><p>" +
     (sp(s, i) ? "<b>總兵力 " + sp(s, i) + "</b>　" : "") +
-    (b.a ? "第 " + b.a + " 兵團　" : "") +
+    (b.a ? (b.s == 3 ? "第 " + b.a + " 方面軍　" : "第 " + b.a + " 兵團　") : "") +
     (b.n ? b.n + " 正規　" : "") +
     (b.g ? b.g + " 灰軍　" : "") +
     (b.u ? b.u + " 游擊　" : "") +
@@ -1718,6 +1718,23 @@ function report(resumeAfter = false) {
       " SP · 守損 " +
       r.dl +
       " SP</div>" +
+      (r.casualties?.length
+        ? '<div class="clash-casualties">' +
+          r.casualties
+            .map(
+              (c) =>
+                '<span class="cas-badge ' +
+                (c.kind === "killed" ? "cas-killed" : "cas-wounded") +
+                '">' +
+                dot(c.side) +
+                (c.kind === "killed"
+                  ? "☠ " + c.name + " 陣亡（雙6永久移出）"
+                  : "🩹 " + c.name + " 負傷（" + (c.side === 3 ? "退回日軍杯" : "+2回合歸隊") + "）") +
+                "</span>",
+            )
+            .join("") +
+          "</div>"
+        : "") +
       "</div>" +
       '<div class="clash-actions">' +
       btn("crt", "戰鬥表") +

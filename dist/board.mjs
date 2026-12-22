@@ -38,7 +38,7 @@ export function viewport(m, dx, dy, zoom) {
       width: (100 * Math.min(W - u, size)) / W + "%",
       height: (100 * Math.min(H - v, size)) / H + "%",
     });
-    tile.src = "art/a1/" + key + ".webp?v=600b";
+    tile.src = "art/a1/" + key + ".webp?v=600c";
     bg.append(tile);
   }
 }

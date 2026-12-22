@@ -64,10 +64,14 @@ function heading(s, t, a, w) {
       card = t.id;
       owner = card.startsWith("WA") ? 4 : 3;
       use = side[owner] + "指令";
-    } else if (source && !["bid", "fleet", "redeploy"].includes(t.k)) {
+    } else if (source && !["bid", "fleet", "redeploy", "cup"].includes(t.k)) {
       card = source.card;
       owner = source.h;
       use = side[owner] + " · " + source.use + " · 後續行動";
+    }
+    if (t.k === "cup") {
+      use = "階段 1 · 抽取杯盲抽";
+      action = name(a.i) + " · " + a.label;
     }
     if (t.k === "react" || t.k === "support" || t.k === "choice") action = promptText(s) + " · " + a.label;
     if (t.k === "campaign" && !a.skip)

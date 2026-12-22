@@ -270,6 +270,17 @@ function priority(s, a, t, h) {
       (s.b[i].l.length ? 2 : 0)
     );
 
+  if (t.k == "cup") {
+    let toB = s.b[i],
+      score = sp(s, i) * 1.5 + tier(i) * 1.2;
+    if (toB.a && !toB.l.length) score += 25;
+    else if (!toB.l.length) score += 12;
+    else if (toB.a && toB.l.length < 3) score += 8 - toB.l.length * 2;
+    else score -= toB.l.length * 3;
+    if (hasAdjEnemy(s, h, i)) score += 4;
+    return score;
+  }
+
   if (t.k == "leader") {
     let fromB = s.b[a.from],
       toB = s.b[i];

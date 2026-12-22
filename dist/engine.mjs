@@ -80,45 +80,31 @@ export const sp = (s, i) => num(s.b[i]),
   loc = (s, id) => ids.find((i) => s.b[i].l.includes(id)),
   rail = (s, i, j) => roads[edge(i, j)]?.includes("rail") && !s.cut[edge(i, j)],
   size = (s, h) => (s.sc == 3 ? 15 : h == 1 ? 12 : 10);
-const entries = [
-  "",
-  [
-    [2, 41, "K09 K10"],
-    [2, 69, "W14"],
-    [2, 84, "W16 W17"],
-    [2, 63, "C08 C10 C14 C15 C16 C17"],
-    [3, 41, "K12 K15 K16"],
-    [3, 63, "C04 C07 C19"],
-    [3, 8, "C20"],
-    [4, 17, "W07"],
-    [4, 53, "C21 C22 C23 C24 C26"],
-  ],
-  [
-    [2, 56, "K13 K14 K15 K16 K18 K19"],
-    [2, 34, "W01- W25"],
-    [2, 26, "W10"],
-    [2, 69, "W11-"],
-    [2, 84, "W17"],
-    [2, 90, "W18 W19"],
-    [2, 61, "W21 W22"],
-    [2, 21, "W23-"],
-    [2, 82, "W24"],
-    [2, 76, "C11 C13- C15 C22 C23 C24 C25 C26"],
-    [3, 86, "K20 K21"],
-    [4, 61, "K22 K23"],
-    [3, 90, "W20"],
-    [5, 90, "K11 K17"],
-  ],
-  [
-    [2, 41, "K02- W04-"],
-    [2, 90, "K15- W18"],
-    [2, 10, "K22-"],
-    [2, 5, "K23-"],
-    [2, 17, "W09-"],
-    [2, 69, "W11- W12- W14-"],
-    [2, 61, "W22"],
-    [2, 76, "C02-"],
-  ],
+export const cupSchedule = [
+  null,
+  { 1: { 2: 2, 3: 2, 4: 1 }, 2: { 2: 4, 3: 4, 4: 4, 5: 3 }, 4: { 2: 2, 3: 1, 4: 1 } },
+  { 1: { 2: 6, 3: 5, 4: 5, 5: 4, 6: 2, 7: 2 }, 2: { 2: 3, 3: 2, 4: 2, 5: 1 } },
+  { 1: { 2: 4, 3: 3, 4: 2, 5: 2 }, 2: { 2: 1 } },
+];
+const cupPools = [
+  null,
+  {
+    1: ["K09", "K10", "K12", "K15", "K16"],
+    2: ["C04", "C07", "C08", "C10", "C14", "C15", "C16", "C17", "C19", "C20", "C21", "C22", "C23", "C24", "C26"],
+    4: ["W14", "W16", "W17", "W07"],
+  },
+  {
+    1: [
+      "K13", "K14", "K15", "K16", "K18", "K19", "K20", "K21", "K22", "K23", "K11", "K17",
+      "W01-", "W10", "W11-", "W17", "W18", "W19", "W20", "W21", "W22", "W23-", "W24", "W25",
+    ],
+    2: ["C11", "C13-", "C15", "C22", "C23", "C24", "C25", "C26"],
+    3: ["J01", "J02", "J03", "J05", "J06", "J07", "J08", "J09", "J10", "J11", "J12", "J13", "J14", "J15"],
+  },
+  {
+    1: ["K02-", "W04-", "K15-", "W18", "K22-", "K23-", "W09-", "W11-", "W12-", "W14-", "W22"],
+    2: ["C02-"],
+  },
 ];
 const setup = [
   [],
@@ -151,9 +137,9 @@ const setup = [
     [82, 4, 0, 2, 0, "W24"],
   ],
   [
-    [18, 3, 6, 0, 0, "J04 J05"],
+    [18, 3, 5, 0, 0, "J04"],
     [10, 3, 4, 0, 0, "J16"],
-    [12, 3, 4, 0, 0, "J07"],
+    [12, 3, 3],
     [41, 1, 4, 0, 0, "K01 K02-", 0, 1],
     [42, 1, 5, 0, 0, "K03 K04 W12- K12", 1, 0, 1],
     [17, 1, 0, 3, 0, "W08- W07"],
@@ -248,6 +234,7 @@ export function createGame(sc = 1, mode = 1, seed = Date.now() >>> 0) {
     active: [],
     ai: [],
     used: [],
+    cup: [[], [], [], [], []],
     temp: {},
     perm: {},
     round: {},
@@ -287,24 +274,14 @@ export function createGame(sc = 1, mode = 1, seed = Date.now() >>> 0) {
       ...shuffle(s, [...b, "WA11"]),
     ];
   }
+  for (let h of [1, 2, 3, 4]) {
+    if (cupPools[sc]?.[h]) s.cup[h] = shuffle(s, [...cupPools[sc][h]]);
+  }
   if (sc == 2)
-    s.ai = [
-      "J01",
-      "J02",
-      ...[
-        [3, 10],
-        [11, 16],
-        [17, 25],
-        [26, 28],
-      ].flatMap(([i, j]) =>
-        shuffle(
-          s,
-          Array.from({ length: j - i + 1 }, (_, k) => toId("J", i + k)),
-        ),
-      ),
-      "J29",
-      "J30",
-    ];
+    s.ai = shuffle(
+      s,
+      Array.from({ length: 29 }, (_, k) => toId("J", k + 1)),
+    );
   s.q = [{ k: "begin" }];
   run(s);
   return s;
@@ -367,7 +344,12 @@ function put(s, i, h, n = 1, gray = false, gu = false) {
   b[gu ? "u" : gray || h == 4 ? "g" : "n"] += n;
 }
 function cleanArmy(s, b) {
-  if (b.a && !b.l.some((x) => !["游", "騎"].includes(face(s, x).P))) b.a = 0;
+  if (b.a && (!b.l.some((x) => !["游", "騎"].includes(face(s, x).P)) || (b.s == 3 && num(b) < 4))) b.a = 0;
+}
+function returnIjaToCup(s, id) {
+  if (!id || id[0] != "J" || s.back[id] == 999 || loc(s, id)) return;
+  if (!s.cup[3].includes(id)) s.cup[3].push(id);
+  shuffle(s, s.cup[3]);
 }
 function discharge(s, id, gone = false) {
   let i = loc(s, id);
@@ -375,18 +357,29 @@ function discharge(s, id, gone = false) {
     s.b[i].l = s.b[i].l.filter((x) => x != id);
     cleanArmy(s, s.b[i]);
   }
-  s.back[id] = gone ? 999 : s.t + 2;
+  if (gone) s.back[id] = 999;
+  else if (id[0] == "J") returnIjaToCup(s, id);
+  else s.back[id] = s.t + 2;
 }
 function place(s, id, i) {
   if (!i || !sp(s, i) || s.back[id] == 999) return;
-  discharge(s, id);
+  let old = loc(s, id);
+  if (old) {
+    s.b[old].l = s.b[old].l.filter((x) => x != id);
+    cleanArmy(s, s.b[old]);
+  }
   delete s.back[id];
-  s.b[i].l.push(id);
+  if (!s.b[i].l.includes(id)) s.b[i].l.push(id);
 }
 function destroy(s, b, permanent = false) {
-  if (b.a) setSW(s, b.s, b.s == 1 ? -10 : -6, true);
-  for (let x of b.l) s.back[x] = permanent ? 999 : s.t + 2;
+  if (b.a && b.s <= 2) setSW(s, b.s, b.s == 1 ? -10 : -6, true);
+  let ls = [...b.l];
   Object.assign(b, blank());
+  for (let x of ls) {
+    if (permanent) s.back[x] = 999;
+    else if (x[0] == "J") returnIjaToCup(s, x);
+    else s.back[x] = s.t + 2;
+  }
 }
 function hurt(s, b, n, gray = 0) {
   if (n <= 0) return;
@@ -399,6 +392,7 @@ function hurt(s, b, n, gray = 0) {
     n -= l;
   }
   if (!num(b)) destroy(s, b);
+  else cleanArmy(s, b);
 }
 function occupy(s, i, h, n = 0, gray = false) {
   let b = s.b[i];
@@ -631,35 +625,25 @@ function reinforce(s) {
   log(s, "固定增援完成 · 國府大城 " + count + " SP，共軍省控與土改 " + pool[2] + " SP");
 }
 function arrive(s) {
-  for (let [t, d, x] of entries[s.sc])
-    if (t == s.t)
-      for (let a of x.split(" ")) {
-        let id = a.slice(0, 3);
-        if (loc(s, id) || s.back[id] || (id == "C04" && s.perm.E32)) continue;
-        let h = id[0] == "C" ? 2 : id[0] == "W" && s.sc == 1 && s.stance[Z(d)] != 1 ? 4 : 1;
-        if (a.endsWith("-")) s.flip[id] = 1;
-        let i = by(
-          mine(s, h).filter((i) => (h == 4 ? Z(i) == Z(d) : supply(s, h).has(i))),
-          (i) => -distance[d][i],
-        );
-        if (i) place(s, id, i);
-        else s.back[id] = s.t + 1;
-      }
+  let q = [];
+  // 1. Returning generals (+2 T recovery, KMT/CCP/Warlord; IJA always returns to draw cup!)
   for (let [id, t] of Object.entries(s.back))
     if (t <= s.t) {
+      if (id[0] == "J") {
+        delete s.back[id];
+        returnIjaToCup(s, id);
+        continue;
+      }
       let wz = id[0] == "W" ? zones.indexOf(L[id].region_theater) : -1;
       let h =
-        id[0] == "J"
-          ? 3
-          : id[0] == "C" || face(s, id).tag == "起義"
-            ? 2
-            : id[0] == "W" && s.sc == 1 && wz >= 0 && s.stance[wz] != 1
-              ? 4
-              : 1;
+        id[0] == "C" || face(s, id).tag == "起義"
+          ? 2
+          : id[0] == "W" && s.sc == 1 && wz >= 0 && s.stance[wz] != 1
+            ? 4
+            : 1;
       let a = mine(s, h).filter((i) => (h == 4 ? Z(i) == wz : supply(s, h).has(i)));
       if (a.length && h < 3)
-        push(
-          s,
+        q.push(
           ask(
             h,
             L[id].name + "歸隊",
@@ -669,6 +653,27 @@ function arrive(s) {
         );
       else if (a.length) place(s, id, a[0]);
     }
+  // 2. Scenario I Warlord Draw Cup (auto-placed into home theater)
+  let wCount = cupSchedule[s.sc]?.[4]?.[s.t] || 0;
+  for (let k = 0; k < wCount && s.cup[4].length; k++) {
+    let tok = s.cup[4].shift(),
+      id = tok.slice(0, 3);
+    if (loc(s, id) || s.back[id]) continue;
+    let wz = zones.indexOf(L[id].region_theater);
+    let h = wz >= 0 && s.stance[wz] == 1 ? 1 : 4;
+    let pool = mine(s, h).filter((i) => (wz >= 0 ? Z(i) == wz : supply(s, h).has(i)));
+    if (pool.length) {
+      if (tok.endsWith("-")) s.flip[id] = 1;
+      place(s, id, pool[0]);
+      log(s, "地方軍閥登場：" + L[id].name + " 駐防" + name(pool[0]));
+    }
+  }
+  // 3. KMT & CCP FTP §10.61 Draw Cup (player designates supplied city first, then draws randomly & flips to correct face!)
+  for (let h of [1, 2]) {
+    let cnt = cupSchedule[s.sc]?.[h]?.[s.t] || 0;
+    if (cnt > 0 && s.cup[h].length) q.push({ k: "cup", h, left: Math.min(cnt, s.cup[h].length) });
+  }
+  if (q.length) push(s, ...q);
 }
 function deal(s) {
   s.stage = 2;
@@ -702,19 +707,26 @@ function after(s) {
       ? s.t >= 3 && s.t <= 5
         ? s.r <= 6
         : [2, 4, 6].includes(s.r)
-      : s.sc == 2 && (s.t <= 2 || s.t == 8 ? s.r <= 5 : [2, 4, 6].includes(s.r));
+      : s.sc == 2 && !(s.t == 8 && s.r >= 6);
   push(s, { k: "advance" });
   if (!flip) return;
   if (s.sc == 2 && s.t == 8 && s.r == 5) {
     check(s, false, true);
     if (s.end) return;
+    s.last = "J30";
+    log(s, "翻開 J30 " + C.J30.title);
+    push(s, { k: "auto", id: "J30" });
+    return;
   }
-  if (!s.ai.length) s.ai = shuffle(s, s.used.splice(0));
+  if (!s.ai.length) {
+    s.ai = shuffle(s, s.used.splice(0));
+    if (s.sc == 2 && s.ai.length) log(s, "日軍牌庫抽空，重新洗牌循環");
+  }
   let id = s.ai.shift();
   if (!id) return;
   s.last = id;
   log(s, "翻開 " + id + " " + C[id].title);
-  if (s.sc == 1 && !C[id].remove) s.used.push(id);
+  if (!C[id].remove_after_event && !C[id].remove) s.used.push(id);
   push(s, ...[1, 2].map((h) => ({ k: "react", h, window: "ai", id })), { k: "auto", id });
 }
 export function scores(s) {
@@ -1675,10 +1687,13 @@ function battle(s, x) {
     destroy(s, d);
     s.b[i] = b;
     if (h >= 3 || x.t?.flag) s.f[i] = h;
-    if (h == 3 && b.n > 6) {
-      let dest = mine(s, 3).find((k) => k != i);
-      if (dest) put(s, dest, 3, b.n - 6);
-      b.n = 6;
+    if (h == 3) {
+      let cap = b.a ? 12 : 6;
+      if (b.n > cap) {
+        let dest = mine(s, 3).find((k) => k != i);
+        if (dest) put(s, dest, 3, b.n - cap);
+        b.n = cap;
+      }
     }
     if (x.card) postJapan(s, x, true);
     s.bat = null;
@@ -1840,18 +1855,38 @@ function resolve(s) {
   };
   s.report = { ...x.res, seq: s.serial, turn: s.t };
   log(s, name(i) + " · " + side[winner] + "勝　攻損 " + al + "，守損 " + dl);
-  if (A >= 16 || B >= 16)
-    for (let [b, n] of [
-      [a, A],
-      [d, B],
-    ])
-      if (b.l.length && roll(s) >= (n >= 16 ? 8 : 10)) {
-        let id = b.l.find((y) => y != boss(s, b)) || b.l[0];
-        b.l = b.l.filter((y) => y != id);
-        cleanArmy(s, b);
-        s.back[id] = s.t + 2;
-        log(s, L[id].name + "負傷，兩回合後歸隊");
+  let casualties = [];
+  if (A >= 15 || B >= 15) {
+    let defSup = supply(s, v).has(i) || v > 3,
+      attSup = x.supplied || h > 3,
+      attCanHitDef = attSup && num(a) * 3 > num(d),
+      defCanHitAtt = defSup && num(d) * 3 > num(a);
+    for (let [b, dpair, eligible] of [
+      [a, x.a, defCanHitAtt],
+      [d, x.d, attCanHitDef],
+    ]) {
+      let [cDie, wDie] = dpair;
+      if (!eligible || !b.l.length || cDie !== 6) continue;
+      let subs = b.a && b.l.length > 1 ? b.l.filter((y) => y != boss(s, b)) : [];
+      let pool = subs.length ? subs : b.l;
+      let id = pick(s, pool);
+      b.l = b.l.filter((y) => y != id);
+      cleanArmy(s, b);
+      let killed = wDie === 6;
+      if (killed) {
+        s.back[id] = 999;
+        casualties.push({ side: b.s, id, name: L[id].name, kind: "killed" });
+        log(s, "激戰陣亡：" + L[id].name + "（雙6永久移出）");
+      } else {
+        if (id[0] == "J") returnIjaToCup(s, id);
+        else s.back[id] = s.t + 2;
+        casualties.push({ side: b.s, id, name: L[id].name, kind: "wounded" });
+        log(s, "激戰負傷：" + L[id].name + (id[0] == "J" ? "（退回日軍抽取杯）" : "（2回合後歸隊）"));
       }
+    }
+  }
+  x.res.casualties = casualties;
+  s.report.casualties = casualties;
   let mix = [h, v].includes(1) && bl.g && bl.n && s.sc != 2 && !tag(s, bl, "監軍"),
     loss = h == 1 ? al : dl;
   x.bad = !!(
@@ -1931,30 +1966,42 @@ function settle(s, x, j) {
     l = win ? d : a,
     w = win ? a : d;
   if (num(l)) {
-    if (!j && x.dare && loser == 1) {
-      j = mine(s, 1).find((k) => k != i);
-      if (j) {
-        let drop = Math.floor(num(l) / 2);
-        if (drop) hurt(s, l, drop);
-      }
-    }
-    if (j && (!s.b[j].s || s.b[j].s == loser)) {
-      if (pc(s, j) && pc(s, j) != loser && !tag(s, l, "鐵壁")) hurt(s, l, 1);
-      if (!land[i].includes(j) && num(l) > 6) hurt(s, l, num(l) - 6);
-      if (num(l)) join(s, j, l);
+    if (!win && x.landing && loser == 3) {
+      // IJA Amphibious Landing Failure: remaining SP retreat to sea (removed), Area Army not formed, surviving generals return to IJA cup!
+      let ls = [...l.l];
+      Object.assign(l, blank());
+      for (let gid of ls) returnIjaToCup(s, gid);
+      log(s, "日軍登陸" + name(i) + "失敗！殘部退回海上，將領退回日軍抽取杯");
     } else {
-      if (winner == 2 && s.sc == 3) w.n += Math.floor(num(l) / (s.perm.C32 ? 2 : 3));
-      destroy(s, l);
+      if (!j && x.dare && loser == 1) {
+        j = mine(s, 1).find((k) => k != i);
+        if (j) {
+          let drop = Math.floor(num(l) / 2);
+          if (drop) hurt(s, l, drop);
+        }
+      }
+      if (j && (!s.b[j].s || s.b[j].s == loser)) {
+        if (pc(s, j) && pc(s, j) != loser && !tag(s, l, "鐵壁")) hurt(s, l, 1);
+        if (!land[i].includes(j) && num(l) > 6) hurt(s, l, num(l) - 6);
+        if (num(l)) join(s, j, l);
+      } else {
+        if (winner == 2 && s.sc == 3) w.n += Math.floor(num(l) / (s.perm.C32 ? 2 : 3));
+        destroy(s, l);
+      }
     }
   }
   if (win) {
     s.b[i] = a;
     delete s.fort[i];
     if (h >= 3 || x.t?.flag) s.f[i] = h;
-    if (h == 3 && a.n > 6) {
-      let j = mine(s, 3).find((j) => j != i);
-      if (j) put(s, j, 3, a.n - 6);
-      a.n = 6;
+    if (h == 3) {
+      ensureIjaArmy(s, a, false);
+      let cap = a.a ? 12 : 6;
+      if (a.n > cap) {
+        let j2 = mine(s, 3).find((k) => k != i);
+        if (j2) put(s, j2, 3, a.n - cap);
+        a.n = cap;
+      }
     }
     if (x.t && x.t.mp > 0 && x.double && !x.stop && a.l.length && num(a)) {
       x.t.limit = num(a);
@@ -3240,8 +3287,135 @@ const jaTargets = [
   [61, 65],
   [70, 72, 89],
 ];
+function nextIjaArmyId(s) {
+  let used = new Set(mine(s, 3).map((i) => s.b[i].a).filter(Boolean));
+  return [1, 2, 3].find((k) => !used.has(k)) || 0;
+}
+function ensureIjaArmy(s, b, forceArmy = false) {
+  if (!b || b.s != 3) return;
+  if (b.a) {
+    if (num(b) < 4 || !b.l.length) b.a = 0;
+    return;
+  }
+  if (
+    b.l.length &&
+    (forceArmy || num(b) >= 6 || (num(b) >= 4 && b.l.some((id) => (+face(s, id).P || 0) >= 7)))
+  ) {
+    let aid = nextIjaArmyId(s);
+    if (aid) b.a = aid;
+  }
+}
+function drawIjaLeaders(s, count = 1) {
+  let out = [];
+  while (out.length < count && s.cup[3].length) {
+    let id = s.cup[3].shift();
+    if (!id || id == "?" || s.back[id] == 999 || loc(s, id)) continue;
+    out.push(id);
+  }
+  return out;
+}
+function mergeIja(s, i, incoming) {
+  let b = s.b[i];
+  if (!b.s) {
+    s.b[i] = incoming;
+    ensureIjaArmy(s, s.b[i], !!incoming.a);
+    let cap = s.b[i].a ? 12 : 6;
+    if (s.b[i].n > cap) s.b[i].n = cap;
+    return;
+  }
+  b.n += incoming.n;
+  for (let id of incoming.l) if (!b.l.includes(id)) b.l.push(id);
+  if (incoming.a && !b.a) b.a = incoming.a;
+  ensureIjaArmy(s, b, !!incoming.a);
+  // Keep up to 1 Commander + 2 Subordinates (3 generals) in an Area Army, or 2 in a Corps; return extras to cup
+  let maxL = b.a ? 3 : 2;
+  if (b.l.length > maxL) {
+    b.l.sort((a1, a2) => (+face(s, a2).P || 0) - (+face(s, a1).P || 0));
+    for (let extra of b.l.splice(maxL)) returnIjaToCup(s, extra);
+  }
+  let cap = b.a ? 12 : 6;
+  if (b.n > cap) b.n = cap;
+}
+function ijaDeploy(s, port, spCount, drawCount, forceArmy, opts = {}) {
+  if (!port || !N[port]) return;
+  let leaders = drawIjaLeaders(s, drawCount);
+  if (!leaders.length) spCount += 2;
+  let b = blank(3, spCount);
+  b.l = leaders;
+  ensureIjaArmy(s, b, forceArmy);
+  let planes = opts.planes || 0;
+  let hasEnemy = s.b[port].s && s.b[port].s != 3;
+  if (hasEnemy) {
+    let bossName = boss(s, b) ? L[boss(s, b)].name : "日軍";
+    log(
+      s,
+      "日軍" +
+        (b.a ? "第 " + b.a + " 方面軍" : "登陸部隊") +
+        "（" +
+        bossName +
+        (b.l.length > 1 ? " 等" + b.l.length + "將" : "") +
+        " · " +
+        b.n +
+        " SP）強襲登陸" +
+        name(port),
+    );
+    battle(s, {
+      h: 3,
+      i: port,
+      from: 0,
+      b,
+      landing: true,
+      supplied: true,
+      sea: !!opts.ship,
+      ship: opts.ship ? 1 : 0,
+      planes,
+      bonus: opts.bonus || 0,
+      card: opts.card || 0,
+    });
+  } else {
+    mergeIja(s, port, b);
+    s.f[port] = 3;
+    let cur = s.b[port],
+      bossName = boss(s, cur) ? L[boss(s, cur)].name : "日軍";
+    log(
+      s,
+      "日軍增援" +
+        name(port) +
+        " +" +
+        spCount +
+        " SP" +
+        (cur.a ? "（第 " + cur.a + " 方面軍 · " + bossName + "，共 " + cur.n + " SP）" : "（" + bossName + "）"),
+    );
+    if (opts.card) postJapan(s, { card: opts.card, i: port }, true);
+    capital(s);
+  }
+}
+function ijaFindAdvance(s, axisId, subOnly = false) {
+  let routes = M.meta.ija_advance_axes.filter((a) => a.id == axisId);
+  if (subOnly) routes = [...routes.filter((a) => a.kind == "sub"), ...routes.filter((a) => a.kind == "main")];
+  else routes = [...routes.filter((a) => a.kind == "main"), ...routes.filter((a) => a.kind == "sub")];
+  let best = null;
+  for (let rt of routes) {
+    let ns = rt.nodes;
+    for (let idx = 0; idx < ns.length - 1; idx++) {
+      let u = ns[idx],
+        v = ns[idx + 1];
+      if (s.b[u].s != 3 || sp(s, u) < 3) continue;
+      if (s.temp["safe" + v] || (v == 41 && s.temp.stopNanjing)) continue;
+      let hasChinese = s.b[v].s && s.b[v].s != 3,
+        isNonIja = pc(s, v) != 3;
+      // Can step forward either into a non-IJA / Chinese space, OR march through IJA space if a non-IJA target lies ahead on this route!
+      let aheadTarget = ns.slice(idx + 1).some((k) => pc(s, k) != 3 || (s.b[k].s && s.b[k].s != 3));
+      if (!hasChinese && !isNonIja && !aheadTarget) continue;
+      let score = (s.b[u].a ? 100 : 0) + sp(s, u) * 5 + (hasChinese ? 25 : isNonIja ? 15 : 4) + idx;
+      if (!best || score > best.score) best = { u, v, score };
+    }
+  }
+  return best;
+}
 function japan(s, id) {
   let k = +id.slice(1),
+    c = C[id],
     inter = s.round.interrupt;
   if (inter == "W09") {
     s.temp.mud = 1;
@@ -3250,59 +3424,64 @@ function japan(s, id) {
     if (j) hurt(s, s.b[j], 2);
     return;
   }
-  if (k == 29 || k == 30) {
+  // 1. J30 Unconditional Surrender (includes Soviet August Storm in NE)
+  if (c.kind == "surrender" || k == 30) {
     let held = ids.filter((i) => pc(s, i) == 3);
     for (let i of ids)
-      if (k == 29 ? i <= 12 : i <= 12 || held.includes(i)) {
+      if (i <= 12 || held.includes(i)) {
         if (s.b[i].s == 3) destroy(s, s.b[i]);
-        if (s.f[i] == 3 || (k == 29 && i <= 12 && !s.b[i].s)) s.f[i] = 0;
+        if (s.f[i] == 3) s.f[i] = 0;
         if (s.f[i] == 0 && !s.b[i].s) delete s.fort[i];
       }
-    if (k == 29) {
-      s.p[0] = s.p[1] = 0;
-      s.perm.soviet = 1;
-      return;
-    }
     s.f = s.f.map((x) => (x == 3 ? 0 : x));
     s.p = s.p.map((x) => (x == 3 ? 0 : x));
     s.ja = 0;
     s.fleet = 51;
     s.river = true;
-    if (s.perm.soviet) {
-      occupy(s, 2, 2, 2);
-      occupy(s, 3, 2, 2);
-      s.b[2].e = 1;
-    }
+    // Soviet August Storm hands northern Manchuria entry to CCP
+    occupy(s, 2, 2, 2);
+    occupy(s, 3, 2, 2);
+    s.b[2].e = 1;
     for (let i of [17, 19, 22, 26, 30, 41, 42, 56, 69, 61, 59]) if (held.includes(i)) put(s, i, 5, 1, true);
     occupy(s, 51, 1, s.perm.W12 ? 3 : 2);
-    log(s, "日本投降 · 第六輪搶佔受降地");
+    log(s, "蘇軍出兵東北、日本無條件投降！第 6 輪搶佔受降大城");
     return;
   }
-  if (k == 28) {
-    let n = 6;
-    for (let i of mine(s, 3)) {
-      let d = Math.min(sp(s, i), n);
-      hurt(s, s.b[i], d);
-      n -= d;
+  // 2. Strategy Cards (J19 Burma Blockade, J28 Pacific Drawdown)
+  if (c.kind == "strategy") {
+    if (c.effect == "burma" || k == 19) {
+      s.perm.burma = !s.perm.W10;
+      inflation(s, 1);
+      s.ja = Math.min(3, s.ja + 1);
+      log(s, "日軍切斷滇緬公路並補充航空隊（日機 " + s.ja + "）");
+      return;
     }
-    s.perm.J28 = s.flip.J16 = 1;
-    return;
+    if (c.effect == "pacific" || k == 28) {
+      let n = 4;
+      for (let i of mine(s, 3).sort((a1, a2) => sp(s, a2) - sp(s, a1))) {
+        let canTake = Math.max(0, sp(s, i) - 1);
+        let d = Math.min(canTake, n);
+        if (d > 0) {
+          hurt(s, s.b[i], d);
+          n -= d;
+        }
+      }
+      s.perm.J28 = s.flip.J16 = 1;
+      log(s, "太平洋戰局吃緊 · 日軍抽調精銳回防，關東軍空殼化");
+      return;
+    }
   }
-  if (k == 19) {
-    s.perm.burma = !s.perm.W10;
-    inflation(s, 1);
-    return;
-  }
-  if (k == 10 || k == 22) {
-    if (k == 22 && pc(s, 51) != 3) return;
+  // 3. Air Raid Cards (J10 Chongqing, J22 Taiwan Airfield Raid)
+  if (c.kind == "air_raid") {
+    if (c.target == "airfield" && pc(s, 51) != 3) return;
     if (s.ja > 0) {
-      let a = Math.min(s.ja, 2),
+      let a = Math.min(s.ja, c.air || 2),
         m = Math.min(s.air, a);
       s.air -= m;
       s.ja -= a;
       if (a > m) {
-        setSW(s, 1, k == 10 ? -4 : -3);
-        if (k == 10) {
+        setSW(s, 1, c.target == "chongqing" ? -4 : -3);
+        if (c.target == "chongqing") {
           inflation(s, 1);
           s.perm.bomb = 1;
         } else
@@ -3314,113 +3493,117 @@ function japan(s, id) {
     }
     return;
   }
-  if (k == 27 && s.perm.hengyangHeld) {
-    log(s, "衡陽守勝 · 阻絕湘桂崩潰");
-    return;
-  }
-  if (s.temp.W14 && C[id].axis?.includes("②")) {
-    s.temp.W14 = 0;
-    log(s, "長江要塞封鎖 · 阻滯日軍長江推進");
-    return;
-  }
-  let targets = jaTargets[k] || [],
-    sweep = [14, 15, 16, 20, 24].includes(k);
-  if (sweep) {
-    if (["W38", "W40"].includes(inter)) {
-      let i = mine(s, 3)[0];
-      if (i) hurt(s, s.b[i], inter == "W40" ? 2 : 1);
-      if (inter == "W40") put(s, 20, 2, 2, false, true);
-      return;
-    }
-    if (!targets.length)
-      targets = mine(s, 2)
-        .filter((i) => [1, 2, 3].includes(Z(i)))
-        .sort((a, b) => sp(s, a) - sp(s, b));
-  }
-  let i = targets.find((j) => pc(s, j) != 3 && !s.temp["safe" + j]);
-  if (!i && !sweep) {
-    let axis = M.meta.ija_advance_axes.find((a) => a.nodes.includes(targets[0]));
-    let fallbackNodes = axis ? axis.nodes.slice(axis.nodes.indexOf(targets[0]) + 1) : k == 9 ? [54, 55, 56] : [];
-    i = fallbackNodes.find((j) => pc(s, j) != 3);
-  }
-  if (!i || (i == 41 && s.temp.stopNanjing)) return;
-  let n = C[id].strength || 6;
-  if (s.perm.half) {
-    n = Math.ceil(n / 2);
-    s.perm.half = 0;
-  }
-  let from = by(mine(s, 3), (j) => -distance[j][i]) || 0,
-    b = blank(3, n),
-    leader = toId(
-      "J",
-      [0, 4, 7, 5, 8, 6, 9, 14, 9, 4, 0, 12, 15, 9, 11, 11, 10, 10, 12, 0, 10, 11, 0, 13, 15, 10, 13, 13][k],
-    );
-  if (land[i].includes(from)) hurt(s, s.b[from], Math.min(n, sp(s, from) - 1));
-  discharge(s, leader);
-  delete s.back[leader];
-  b.l = [leader];
-  let planes = s.ja && C[id].text.includes("日機") && inter != "W39" ? 1 : 0;
+  let planes = s.ja && c.air && inter != "W39" ? Math.min(s.ja, c.air) : 0;
   s.ja -= planes;
   if (inter == "W39") {
     s.ja = Math.max(0, s.ja - 1);
     setSW(s, 2, 4);
   }
-  if (k == 21) {
-    breakRail(s, i, 2);
+  if (c.no_air_next || k == 21) {
     s.perm.noAirNext = 1;
   }
-  let x = {
-    h: 3,
-    i,
-    from,
-    b,
-    planes,
-    card: k,
-    bonus: k == 24 ? -1 : 0,
-    ship: k == 2 ? 1 : 0,
-    def:
-      (k == 5 && s.b[i].l.some((x) => ["W04", "W05"].includes(x))) || (k == 11 && s.b[i].l.includes("K06"))
-        ? 2
-        : 0,
-  };
-  if (!sp(s, i)) {
-    s.b[i] = b;
-    b.n = Math.min(6, b.n);
-    s.f[i] = 3;
-    log(s, "日軍進駐" + name(i));
-    postJapan(s, x, true);
-    capital(s);
-  } else battle(s, x);
+  // 4. Reinforce / Amphibious Landing Cards (draw IJA general(s) + troops, form Area Army, fight if occupied!)
+  if (c.kind == "reinforce") {
+    let spVal = c.strength || 4;
+    if (s.perm.half) {
+      spVal = Math.ceil(spVal / 2);
+      s.perm.half = 0;
+    }
+    ijaDeploy(s, c.port, spVal, c.draw_leaders || 1, !!c.army, {
+      planes,
+      ship: !!c.ship,
+      card: k,
+    });
+    return;
+  }
+  // 5. Rear-Area Sweep Cards (J14, J16, J20)
+  if (c.kind == "sweep") {
+    if (["W38", "W40"].includes(inter)) {
+      let j = mine(s, 3)[0];
+      if (j) hurt(s, s.b[j], inter == "W40" ? 2 : 1);
+      if (inter == "W40") put(s, 20, 2, 2, false, true);
+      return;
+    }
+    let zs = c.sweep_zones || [1];
+    let targets = mine(s, 2)
+      .filter((i) => zs.includes(Z(i)) && !s.temp["safe" + i])
+      .sort((a1, a2) => sp(s, a1) - sp(s, a2));
+    let target = targets[0];
+    let from =
+      target &&
+      by(
+        mine(s, 3).filter((u) => sp(s, u) >= 3 && distance[u][target] <= 3),
+        (u) => (s.b[u].a ? 40 : 0) + sp(s, u) * 3 - distance[u][target] * 8,
+      );
+    if (target && from) {
+      let leave = sp(s, from) >= 4 && (N[from].terrain == "city" || N[from].rail_hub || N[from].port) ? 1 : 0;
+      let moving = take(s, s.b[from], sp(s, from) - leave);
+      let sup = supply(s, 3).has(from);
+      if (!sp(s, target)) {
+        mergeIja(s, target, moving);
+        s.f[target] = 3;
+        delete s.cut[edge(from, target)];
+      } else {
+        battle(s, { h: 3, i: target, from, b: moving, supplied: sup, planes, bonus: c.bonus || 0, card: k });
+      }
+      return;
+    }
+    // Fallback if no local IJA sweep force available: reinforce coastal hub!
+    ijaDeploy(s, c.port || 19, c.strength || 4, 1, false, { planes, ship: true, card: k });
+    return;
+  }
+  // 6. Axis Advance Cards (12 cards: march strongest Army/stack along printed axis, OR emergency port landing!)
+  if (c.kind == "advance") {
+    if (s.temp.W14 && c.axis_id == 2) {
+      s.temp.W14 = 0;
+      log(s, "長江要塞封鎖 · 阻滯日軍長江推進");
+      return;
+    }
+    let move = ijaFindAdvance(s, c.axis_id, !!c.sub_only);
+    if (!move) {
+      ijaDeploy(s, c.port, c.strength || 4, 1, false, { planes, ship: !!c.ship, bonus: c.bonus || 0, card: k });
+      return;
+    }
+    let { u, v } = move;
+    let leave = sp(s, u) >= 4 && (N[u].terrain == "city" || N[u].rail_hub || N[u].port) ? 1 : 0;
+    let moving = take(s, s.b[u], sp(s, u) - leave);
+    let sup = supply(s, 3).has(u);
+    if (!s.b[v].s || s.b[v].s == 3) {
+      mergeIja(s, v, moving);
+      s.f[v] = 3;
+      log(s, "日軍沿軸" + c.axis_id + "進駐" + name(v) + "（" + sp(s, v) + " SP）");
+      postJapan(s, { card: k, i: v }, true);
+      capital(s);
+    } else {
+      battle(s, {
+        h: 3,
+        i: v,
+        from: u,
+        b: moving,
+        supplied: sup,
+        planes,
+        bonus: c.bonus || 0,
+        card: k,
+      });
+    }
+  }
 }
 function postJapan(s, x, won) {
   let k = x.card,
     i = x.i;
   if (won) {
-    if ([2, 4, 8, 13, 26].includes(k)) inflation(s, 1);
-    if (k == 4) {
+    if (i == 42 || i == 41 || i == 56) inflation(s, 1);
+    if (i == 69) s.fleet = 0;
+    if (i == 41) {
       put(s, 86, 1, 2);
       put(s, 76, 2, 2);
     }
-    if (k == 6) s.perm.half = 1;
-    if (k == 7) s.fleet = 0;
-    if ([8, 9, 13, 17, 27].includes(k)) setSW(s, 1, { 13: -5, 27: -6 }[k] || -4);
-    if (k == 8) breakRail(s, i);
-    if (k == 27) politics(s, 1);
-    if (k == 25 && pc(s, 34) == 3 && pc(s, 35) == 3) {
-      inflation(s, 1);
-      setSW(s, 1, -6);
-      politics(s, 1);
-    }
   } else {
-    if (k == 2) s.temp.stopNanjing = 1;
-    if (k == 26) s.perm.hengyangHeld = 1;
+    if (k == 2) setSW(s, 1, 4);
     if (k == 16) {
-      setSW(s, 2, 5);
+      setSW(s, 2, 4);
       politics(s, 1);
     }
-    let n = { 2: 5, 8: 4, 9: 3, 11: 4, 18: 6, 26: 6 }[k];
-    if (n) setSW(s, 1, n);
-    if ([9, 11, 18].includes(k)) politics(s, k == 18 ? -2 : -1);
   }
 }
 
@@ -3431,6 +3614,16 @@ function options(s, t) {
   switch (k) {
     case "choice":
       return t.opts;
+    case "cup": {
+      if (!s.cup[h]?.length) return [];
+      let sup = supply(s, h),
+        pool = mine(s, h).filter((j) => sup.has(j));
+      if (!pool.length) return [];
+      let leaderless = pool.filter((j) => s.b[j].a && !s.b[j].l.length);
+      if (leaderless.length) return leaderless.map((j) => site(j, "盲抽將領接掌兵團"));
+      let capOk = pool.filter((j) => s.b[j].l.length < sp(s, j));
+      return (capOk.length ? capOk : pool).map((j) => site(j, "指定此地盲抽將領"));
+    }
     case "fleet":
       return ids.filter((i) => N[i].port && pc(s, i) == 1).map((i) => site(i, "艦隊駐泊"));
     case "redeploy":
@@ -3684,6 +3877,33 @@ function perform(s, t, a) {
     case "fleet":
       s.fleet = a.i;
       break;
+    case "cup": {
+      let drawn = null;
+      while (s.cup[h]?.length && !drawn) {
+        let tok = s.cup[h].shift();
+        if (tok == "?") {
+          drawn = "?";
+          break;
+        }
+        let id = tok.slice(0, 3);
+        if (loc(s, id) || s.back[id] || (id == "C04" && s.perm.E32)) continue;
+        if (tok.endsWith("-")) s.flip[id] = 1;
+        place(s, id, a.i);
+        drawn = id;
+        log(
+          s,
+          side[h] +
+            "抽取杯登場：" +
+            L[id].name +
+            "（" +
+            (s.flip[id] ? "反面" : "正面") +
+            "）進駐" +
+            name(a.i),
+        );
+      }
+      if (--t.left > 0 && s.cup[h]?.length) push(s, t);
+      break;
+    }
     case "redeploy":
       join(s, a.j, take(s, s.b[a.i], a.n, false));
       if ((t.left -= a.n) > 0) push(s, t);
@@ -3777,7 +3997,7 @@ export function legalActions(s) {
   if (s.end) return [];
   let t = s.q[0],
     opts = options(s, t) || [];
-  if (!["choice", "play"].includes(t.k))
+  if (!["choice", "play", "cup"].includes(t.k))
     opts.push(
       op(
         {
@@ -3820,6 +4040,7 @@ export function getPlayerView(s, h) {
   x.hand[v] = Array(s.hand[v].length).fill("?");
   x.deck = Array(s.deck.length).fill("?");
   x.ai = Array(s.ai.length).fill("?");
+  if (s.cup) x.cup = s.cup.map((arr) => Array(arr.length).fill("?"));
   if (x.q[0]?.k == "bid") x.start[v] = 0;
   return x;
 }
@@ -3843,6 +4064,7 @@ export function promptText(s) {
     : t.title ||
         {
           fleet: "調整艦隊駐港",
+          cup: "將領抽取杯盲抽 · 餘 " + t.left + " 名（先選地點）",
           redeploy: "免費戰略調動 · 餘 " + t.left + " SP",
           bid: "宣告大戰役搶先手",
           play: "選擇手牌",

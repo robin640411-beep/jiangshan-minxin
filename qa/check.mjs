@@ -39,7 +39,7 @@ for (let id in L)
     verify(fs.existsSync("dist/art/leaders/" + id + "_" + face + ".webp"), id);
 for (let sc = 1; sc <= 3; sc++) {
   let s = createGame(sc, 0, 921);
-  verify(s.deck.length == 72 && new Set(s.deck).size == 72 && s.ai.length == [0, 24, 30, 0][sc], "組牌");
+  verify(s.deck.length == 72 && new Set(s.deck).size == 72 && s.ai.length == [0, 24, 29, 0][sc], "組牌");
   assert.deepEqual(
     s.b.reduce(
       (a, b) => {
@@ -48,10 +48,13 @@ for (let sc = 1; sc <= 3; sc++) {
       },
       [0, 0, 0, 0, 0],
     ),
-    [[], [0, 20, 15, 0, 32], [0, 38, 15, 14, 0], [0, 59, 32, 0, 0]][sc],
+    [[], [0, 20, 15, 0, 32], [0, 38, 15, 12, 0], [0, 59, 32, 0, 0]][sc],
   );
   if (sc == 2)
-    verify(s.ai[0] == "J01" && s.ai[1] == "J02" && s.ai[28] == "J29" && s.ai[29] == "J30", "四波壓底");
+    verify(
+      s.ai.length == 29 && !s.ai.includes("J30") && s.cup[3].length == 14 && s.cup[1].length == 24,
+      "29張混洗與日軍抽取杯",
+    );
   while (s.q[0].k != "play")
     applyAction(
       s,

@@ -9,7 +9,7 @@ const code = fs
 const E = Function(
   "D",
   code.replace(/^import .+\n/, "").replace(/export /g, "") +
-    "\nreturn {N,M,L,C,P,ids,sp,pc,edge,roads,createGame,applyAction,legalActions,supply,moves,march,mods,battle,escape,resolve,applyLoss,settle,event,interrupt,reactable,warlord,japan,reinforce,arrive,nextRound,check,join,take,dip,grayStrike,playOptions,canAir}",
+    "\nreturn {N,M,L,C,P,ids,sp,pc,edge,roads,createGame,applyAction,legalActions,supply,moves,march,mods,battle,escape,resolve,applyLoss,settle,event,interrupt,reactable,warlord,japan,reinforce,arrive,after,nextRound,check,join,take,dip,grayStrike,playOptions,canAir}",
 )(D);
 
 let passed = 0;
@@ -251,6 +251,112 @@ check("Build Fort costs flat 3 MP and leaves remaining MP usable", () => {
   assert.equal(s.fort[42], 1, "Fort built to level 1");
   assert.equal(t.mp, 5, "Unit keeps remaining 5 MP after 3 MP Build Fort");
   assert.ok(!E.moves(s, t).some((x) => x.cmd === "fort"), "Cannot build a second fort on the same space in the same activation");
+});
+
+// 17. FTP §10.61 Draw Cup: KMT/CCP pick city first (leaderless Army prioritized), draw randomly & flip to correct face
+check("FTP Draw Cup prioritizes leaderless Army and flips drawn general to correct face", () => {
+  const s = E.createGame(2, 0, 122);
+  s.t = 2;
+  s.b[42].l = []; // Shanghai Army 1 is now leaderless!
+  s.cup[1] = ["W01-", "K13"];
+  s.q = [];
+  E.arrive(s);
+  assert.equal(s.q[0].k, "cup", "arrive() must push draw-cup task for KMT");
+  const opts = E.legalActions(s);
+  assert.equal(opts.length, 1, "Only leaderless Army (Shanghai 42) must be eligible first");
+  assert.equal(opts[0].i, 42, "Must prioritize leaderless Army at Shanghai (42)");
+  E.applyAction(s, 0);
+  assert.ok(s.b[42].l.includes("W01"), "W01 drawn from cup into Shanghai Army");
+  assert.equal(s.flip.W01, 1, "W01- must be flipped to its Scenario II back face on draw");
+});
+
+// 18. IJA Area Army Landing (2 drawn generals: Commander + Subordinate) & Landing Failure returns generals to IJA cup
+check("IJA Area Army landing draws 2 generals (Commander+Subordinate) and Landing Failure returns them to cup", () => {
+  const s = E.createGame(2, 0, 123);
+  const cup0 = s.cup[3].length;
+  // Clear Qingdao (28) to verify peaceful Area Army formation with 2 generals
+  s.b[28] = { s: 0, n: 0, g: 0, u: 0, l: [], a: 0, e: 0 };
+  E.japan(s, "J05");
+  assert.equal(s.b[28].s, 3, "IJA occupies Qingdao");
+  assert.ok(s.b[28].a > 0, "J05 Major Army Landing must form an IJA Area Army");
+  assert.equal(s.b[28].l.length, 2, "Major Army Landing must draw 2 IJA generals (Commander + Subordinate)");
+  assert.equal(s.cup[3].length, cup0 - 2, "IJA Draw Cup decreased by 2");
+
+  // Verify IJA Area Army gets subordinate DRM bonus in mods()
+  s.b[26] = { s: 1, n: 4, g: 0, u: 0, l: [], a: 0, e: 0 };
+  const [adWithSub] = E.mods(s, { h: 3, i: 26, from: 28, b: structuredClone(s.b[28]), supplied: true });
+  const soloCopy = structuredClone(s.b[28]);
+  soloCopy.l = [soloCopy.l[0]];
+  const [adNoSub] = E.mods(s, { h: 3, i: 26, from: 28, b: soloCopy, supplied: true });
+  assert.ok(adWithSub > adNoSub, "IJA Area Army subordinate must contribute battle DRM");
+
+  // Verify Landing Failure: IJA loses amphibious landing battle -> surviving SP removed, generals returned to IJA cup!
+  const s2 = E.createGame(2, 0, 124);
+  s2.b[69] = { s: 1, n: 8, g: 0, u: 0, l: ["K01"], a: 1, e: 0 };
+  const landForce = { s: 3, n: 6, g: 0, u: 0, l: ["J07", "J08"], a: 2, e: 0 };
+  s2.cup[3] = s2.cup[3].filter((x) => !["J07", "J08"].includes(x));
+  const x = {
+    h: 3,
+    i: 69,
+    from: 0,
+    b: landForce,
+    landing: true,
+    supplied: true,
+    sea: true,
+    res: { win: false, winner: 1, loser: 3, al: 2, dl: 1, A: 8, B: 13 },
+  };
+  E.settle(s2, x, undefined);
+  assert.equal(s2.b[69].s, 1, "China retains Guangzhou after defeating IJA landing");
+  assert.ok(s2.cup[3].includes("J07") && s2.cup[3].includes("J08"), "Failed landing IJA generals return to IJA Draw Cup");
+  assert.ok(!E.ids.some((id) => s2.b[id].l.includes("J07")), "Failed landing generals must not remain on map");
+});
+
+// 19. Every-round IJA flip + 29-card reshuffle in Scenario II
+check("Scenario II flips 1 IJA card every round (including T3 R1) and reshuffles when empty", () => {
+  const s = E.createGame(2, 0, 125);
+  assert.equal(s.ai.length, 29, "Scenario II starts with 29 shuffled IJA cards");
+  assert.ok(!s.ai.includes("J30"), "J30 is reserved for T8 R5 and not in initial 29-card deck");
+  s.t = 3;
+  s.r = 1; // Previously skipped in T3 odd rounds; now MUST flip!
+  s.ai = [];
+  s.used = ["J09", "J15"];
+  s.q = [];
+  E.after(s);
+  assert.ok(s.q.some((x) => x.k === "auto" && ["J09", "J15"].includes(x.id)), "T3 R1 must flip an IJA card after reshuffling used pile");
+  assert.equal(s.ai.length, 1, "Reshuffled 2 used cards and drew 1, leaving 1 in s.ai");
+  assert.equal(s.used.length, 1, "Drawn operational card recycled to s.used");
+});
+
+// 20. Color-Die General Casualty Rule (6+6 = Killed permanently, 6+other = Wounded, Army Subordinate Shield, Anti-suicide)
+check("Color-Die General Casualty: 6+6 kills permanently, 6+other wounds, Army subordinate shields Commander", () => {
+  const s = E.createGame(2, 0, 128);
+  // Case A: Fierce battle A >= 15, attacker Army has Commander K01 + Subordinate K03, rolls [6, 6] -> Subordinate K03 KILLED permanently, Commander K01 safe!
+  s.b[42] = { s: 3, n: 6, g: 0, u: 0, l: ["J07", "J08"], a: 1, e: 0 };
+  const att = { s: 1, n: 6, g: 0, u: 0, l: ["K01", "K03"], a: 1, e: 0 };
+  s.bat = {
+    h: 1, i: 42, from: 41, b: att, supplied: true,
+    total: 12, mods: [4, 4], a: [6, 6], d: [6, 3], dead: [], dr: [0, 0, 0, 0, 0],
+  };
+  E.resolve(s);
+  assert.ok(att.l.includes("K01"), "Army Commander K01 must be shielded by subordinate");
+  assert.equal(s.back.K03, 999, "Subordinate K03 rolled Color 6 + White 6 -> permanently KILLED (999)");
+  assert.ok(s.report.casualties.some((c) => c.id === "K03" && c.kind === "killed"), "Report records K03 killed");
+  // Defender IJA Army rolled [6, 3] (Color 6, White 3) -> Subordinate J08 (P6 < J07 P8) WOUNDED and returned to IJA cup, J07 safe!
+  assert.ok(s.b[42].l.includes("J07"), "IJA Area Army Commander J07 shielded by subordinate J08");
+  assert.ok(s.cup[3].includes("J08"), "Wounded IJA subordinate J08 returned to IJA Draw Cup");
+  assert.ok(s.report.casualties.some((c) => c.id === "J08" && c.kind === "wounded"), "Report records J08 wounded");
+
+  // Case B: Anti-suicide protection (1:3 attacker cannot cause defender general casualty even if defender rolled 6+6!)
+  const s2 = E.createGame(2, 0, 129);
+  s2.b[42] = { s: 1, n: 9, g: 0, u: 0, l: ["K01"], a: 1, e: 0 };
+  const tinyAtt = { s: 3, n: 2, g: 0, u: 0, l: [], a: 0, e: 0 }; // 2 vs 9 (<= 1:3)
+  s2.bat = {
+    h: 3, i: 42, from: 0, b: tinyAtt, supplied: true,
+    total: 11, mods: [2, 6], a: [4, 3], d: [6, 6], dead: [], dr: [0, 0, 0, 0, 0],
+  };
+  E.resolve(s2);
+  assert.ok(s2.b[42].l.includes("K01"), "1:3 suicide attack must NOT trigger defender general casualty");
+  assert.equal(s2.report.casualties.length, 0, "Zero casualties on anti-suicide 1:3 attack");
 });
 
 console.log(`ALL ${passed} RULES AUDIT REGRESSION TESTS PASSED!`);
