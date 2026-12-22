@@ -1130,9 +1130,98 @@ function watchPrompt() {
   if (s.watch?.pending) return "繼續支付移動力，付清後結算";
   return side[turn()] + " AI · " + promptText(s);
 }
+function watchMiniCard(id, badge = "") {
+  const c = C[id],
+    v = c.side == "CCP" ? 2 : c.side == "KMT" ? 1 : 0;
+  return btn(
+    "show:" + id,
+    '<img class="thumb" alt="" src="' +
+      cardImg(id) +
+      '"><span class="oc">' +
+      (c.oc || "•") +
+      "</span><b>" +
+      c.title +
+      "</b><small>" +
+      id +
+      (badge ? " · " + badge : E.forced(s, id) ? " · 強制" : "") +
+      "</small>",
+    "watch-mini s" + v,
+  );
+}
+function watchLastPlayed(h) {
+  return (s.watch?.entries || []).find(
+    (e) => e.card && e.h === h && !e.use.endsWith("後續行動") && C[e.card],
+  );
+}
+function watchHandsPanel() {
+  const cur = s.watch?.entries[0];
+  const last1 = watchLastPlayed(1),
+    last2 = watchLastPlayed(2);
+  const playedItems = [];
+  if (cur?.card && C[cur.card]) {
+    playedItems.push(
+      '<div class="watch-played-item"><small>' +
+        dot(cur.owner || cur.h) +
+        "當前作用牌（" +
+        cur.use +
+        "）</small>" +
+        watchMiniCard(cur.card, cur.use.replace(/.* · /, "")) +
+        "</div>",
+    );
+  }
+  for (const [h, lp] of [
+    [1, last1],
+    [2, last2],
+  ]) {
+    if (lp && lp.card !== cur?.card) {
+      playedItems.push(
+        '<div class="watch-played-item"><small>' +
+          dot(h) +
+          side[h] +
+          "剛打出（第 " +
+          lp.step +
+          " 步）</small>" +
+          watchMiniCard(lp.card, lp.use) +
+          "</div>",
+      );
+    }
+  }
+  const rows = [1, 2]
+    .map((h) => {
+      const cards = s.hand[h] || [],
+        active = !s.end && turn() === h;
+      return (
+        '<div class="watch-hand-row' +
+        (active ? " active" : "") +
+        '"><div class="watch-hand-head">' +
+        dot(h) +
+        "<strong>" +
+        side[h] +
+        "手牌</strong><span>" +
+        cards.length +
+        " 張" +
+        (active ? " · 行動中" : "") +
+        '</span></div><div class="watch-hand-cards">' +
+        (cards.length ? cards.map((id) => watchMiniCard(id)).join("") : "<small>本輪無手牌</small>") +
+        "</div></div>"
+      );
+    })
+    .join("");
+  return (
+    '<div class="watch-hands">' +
+    (playedItems.length ? '<div class="watch-played-row">' + playedItems.join("") + "</div>" : "") +
+    rows +
+    '<div class="watch-deck-meta"><small>主牌庫餘 ' +
+    s.deck.length +
+    " 張 · 棄牌堆 " +
+    s.discard.length +
+    " 張（點任一張牌可放大檢視）</small></div></div>"
+  );
+}
 function renderWatchBar() {
   const e = s.watch?.entries[0],
-    compact = mobile.matches;
+    compact = mobile.matches,
+    showCards = drawer === "cards";
   const title = e ? watchHeader(e) : "AI 觀戰 · 按下一步開始";
   const summary = e
     ? (e.use && !e.mp && !e.use.endsWith("後續行動") ? e.use + " · " : "") + e.action
@@ -1140,6 +1229,14 @@ function renderWatchBar() {
   const note =
     e?.mp || e?.battle || (s.end ? watchPrompt() : e ? "接著　" + watchPrompt() : "雙方使用深思型 AI");
   const trigger = compact ? "button" : "div";
+  const playedThumb =
+    !compact && e?.card && C[e.card]
+      ? btn(
+          "show:" + e.card,
+          '<img alt="" src="' + cardImg(e.card) + '"><span>' + e.card + "</span>",
+          "watch-strip-card",
+        )
+      : "";
   const info =
     "<" +
     trigger +
@@ -1157,6 +1254,21 @@ function renderWatchBar() {
     "</small></" +
     trigger +
     ">";
+  const handsBtn = compact
+    ? '<button data-do="cards" class="watch-cards-btn' +
+      (showCards ? " active" : "") +
+      '" aria-expanded="' +
+      showCards +
+      '" aria-controls="cards">' +
+      icon("card") +
+      "<span>" +
+      (showCards ? "收起" : "手牌") +
+      "</span><small>藍" +
+      s.hand[1].length +
+      "·紅" +
+      s.hand[2].length +
+      "</small></button>"
+    : "";
   const next = s.end
     ? btn("status", "結算", "primary watch-next")
     : '<button data-do="next" class="primary watch-next" ' +
@@ -1164,8 +1276,36 @@ function renderWatchBar() {
       ">" +
       (busy ? "推演中…" : "下一步") +
       "</button>";
-  $(".dock").innerHTML = compact ? info + next : "";
-  $(".strip").innerHTML = compact ? "" : info + next;
+  if (compact) {
+    $(".dock").innerHTML = info + handsBtn + next;
+    $(".strip").innerHTML = watchHandsPanel();
+  } else {
+    $(".dock").innerHTML = "";
+    $(".strip").innerHTML =
+      '<div class="watch-desktop-hands">' +
+      [1, 2]
+        .map(
+          (h) =>
+            '<div class="watch-strip-side' +
+            (!s.end && turn() === h ? " active" : "") +
+            '"><span class="watch-strip-tag">' +
+            dot(h) +
+            side[h] +
+            " " +
+            s.hand[h].length +
+            '</span><div class="watch-hand-cards">' +
+            (s.hand[h].length
+              ? s.hand[h].map((id) => watchMiniCard(id)).join("")
+              : "<small>無手牌</small>") +
+            "</div></div>",
+        )
+        .join("") +
+      '</div><div class="watch-desktop-ctl">' +
+      playedThumb +
+      info +
+      next +
+      "</div>";
+  }
 }
 function watchExplanation() {
   const e = s.watch?.entries[0];
@@ -1196,8 +1336,9 @@ function watchExplanation() {
       body += '<div class="watch-effects">' + e.effects.map((v) => "<p>" + v + "</p>").join("") + "</div>";
   } else
     body +=
-      "<h3>國府對中共</h3><p>按「下一步」讓 AI 執行一個決定。行軍每次最多支付 1 MP，付清後才移動。點牌名可查看原牌。</p>";
+      "<h3>國府對中共</h3><p>按「下一步」讓 AI 執行一個完整行動。可隨時查看雙方手牌與剛打出的手牌，點任一牌面可放大檢視原牌。</p>";
   body += '<p class="watch-upcoming">' + (s.end ? "終局" : "接著") + "　" + watchPrompt() + "</p>";
+  body += "<h3>雙方手牌與剛打出的牌</h3>" + watchHandsPanel();
   if (chosen) body += detail(chosen);
   if (s.end) body += btn("home", "回到主選單", "wide");
   if (e) body += watchHistory();

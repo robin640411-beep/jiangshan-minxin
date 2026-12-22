@@ -1881,10 +1881,214 @@ dialog::backdrop {
 }
 
 /* Observer controls do not obscure the current action when the explanation is collapsed. */
-.watching .strip {
-  min-height: 98px;
-  padding: 9px 18px;
+.watching:not(.compact) .strip {
+  min-height: 112px;
+  padding: 8px 14px;
   background: #10231f;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.watch-desktop-hands .watch-mini {
+  flex: 0 0 96px;
+  padding: 4px 5px;
+}
+.watch-desktop-hands .watch-mini .thumb {
+  height: 38px;
+}
+.watch-desktop-hands {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.watch-strip-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.watch-strip-side.active,
+.watch-hand-row.active {
+  border-color: var(--gold);
+  background: rgba(212, 168, 79, 0.1);
+}
+.watch-strip-tag {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: #e6efe9;
+}
+.watch-desktop-ctl {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.watch-strip-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  background: #223832;
+  border: 1px solid var(--gold);
+  border-radius: 5px;
+  flex-shrink: 0;
+}
+.watch-strip-card img {
+  width: 34px;
+  height: 47px;
+  object-fit: cover;
+  border-radius: 2px;
+}
+.watch-strip-card span {
+  font-size: 11px;
+  color: #f4dca5;
+  font-weight: 600;
+}
+.watch-hands {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 6px 0 10px;
+}
+.watch-played-row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.watch-played-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+.watch-played-item > small {
+  font-size: 12px;
+  color: #f3d395;
+}
+.watch-hand-row {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.watch-hand-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+.watch-hand-head span {
+  margin-left: auto;
+  color: #bdd1c8;
+  font-size: 12px;
+}
+.watch-hand-cards {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  min-width: 0;
+}
+.watch-mini {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  flex: 0 0 112px;
+  padding: 5px 6px 6px;
+  gap: 2px;
+  text-align: left;
+  background: #1c312b;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-top: 3px solid #8a948e;
+  border-radius: 5px;
+  color: #f2f5f1;
+}
+.watch-mini.s1 {
+  border-top-color: #4a8bd6;
+}
+.watch-mini.s2 {
+  border-top-color: #d65548;
+}
+.watch-mini .thumb {
+  width: 100%;
+  height: 54px;
+  object-fit: cover;
+  border-radius: 3px;
+}
+.watch-mini .oc {
+  position: absolute;
+  top: 7px;
+  left: 8px;
+  width: 20px;
+  height: 20px;
+  line-height: 20px;
+  text-align: center;
+  border-radius: 50%;
+  background: rgba(16, 28, 25, 0.88);
+  border: 1px solid var(--gold);
+  color: #ffe3a3;
+  font-size: 12px;
+  font-weight: 700;
+}
+.watch-mini b {
+  font-size: 12px;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  width: 100%;
+}
+.watch-mini small {
+  font-size: 11px;
+  color: #b7ccc2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  width: 100%;
+}
+.watch-deck-meta {
+  text-align: right;
+  opacity: 0.85;
+}
+.watch-cards-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 66px;
+  padding: 4px 6px;
+  gap: 1px;
+  background: #203731;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f2f5f1;
+  font-size: 12px;
+  line-height: 1.15;
+}
+.watch-cards-btn.active {
+  background: #344d44;
+  border-color: var(--gold);
+  color: #ffe3a3;
+}
+.watch-cards-btn small {
+  font-size: 11px;
+  color: #c9ddd4;
+}
+.watching.compact[data-drawer="cards"] .strip {
+  display: flex;
+  flex-direction: column;
+  background: #10231f;
+  max-height: 62dvh;
+  overflow-y: auto;
+  padding: 10px 12px;
 }
 .watch-brief,
 .dock .watch-brief {
