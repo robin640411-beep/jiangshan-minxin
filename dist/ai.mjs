@@ -84,10 +84,18 @@ function evaluate(s, h) {
       if (hasAdjEnemy(s, v, i)) n += Math.min(sp(s, i), 6) * 0.3;
       if (v == 1 && b.g) n -= s.unrest[Z(i)] * 0.7;
     }
+    const vip = v == 1 ? "K01" : "C01";
+    for (let i of ids) {
+      let b = s.b[i];
+      if (b.s == v && b.l.includes(vip) && hasAdjEnemy(s, v, i)) {
+        if (!b.a || b.l.length < 2) n -= 10;
+        else n += 3;
+      }
+    }
     const cap = s.cap[v];
     if (cap && pc(s, cap) == v && hasAdjEnemy(s, v, cap) && sp(s, cap) < 4) n -= (4 - sp(s, cap)) * 3;
     for (let [id, bt] of Object.entries(s.back || {}))
-      if (bt == 999 && (id[0] == "C" ? 2 : id[0] == "J" ? 3 : 1) == v) n -= 4.5;
+      if (bt == 999 && (id[0] == "C" ? 2 : id[0] == "J" ? 3 : 1) == v) n -= id == vip ? 5000 : 4.5;
     return n;
   }
   return (

@@ -765,6 +765,9 @@ function check(s, final = false, atEnd = false) {
   let { p, red, val, town } = scores(s),
     [_, a, b] = s.sw,
     win = (w, r) => finish(s, w, r);
+  if (s.back.K01 == 999 && s.back.C01 == 999) return win(0, "蔣中正與毛澤東雙雙陣亡 · 和局");
+  if (s.back.K01 == 999) return win(2, "蔣中正陣亡 · 中共直接獲勝");
+  if (s.back.C01 == 999) return win(1, "毛澤東陣亡 · 國府直接獲勝");
   if (s.sc == 2) {
     if (atEnd && ((pc(s, 78) == 3 && pc(s, 86) == 3) || s.p.filter((v) => v == 3).length >= 11 || (!a && !b)))
       return win(3, "抗戰崩潰，國共共同亡國");
@@ -2040,6 +2043,7 @@ function settle(s, x, j) {
     setSW(s, h, n);
     politics(s, m || 0);
   }
+  if (s.back.K01 == 999 || s.back.C01 == 999) check(s);
   if (x.card) postJapan(s, x, win);
   if (x.counter && winner == 1) x.counterMove = { k: "campaign", h: 1, left: 1, from: [i], mp: 1 };
   if (x.morale && winner == 1) s.mood[1] = 1;

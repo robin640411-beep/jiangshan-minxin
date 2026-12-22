@@ -376,4 +376,22 @@ check("Color-Die General Casualty: 6+6 kills permanently, 6+other wounds, Army s
   assert.equal(s2.report.casualties.length, 0, "Zero casualties on anti-suicide 1:3 attack");
 });
 
+// 21. Supreme Commander Death Instant Victory across ALL 3 Scenarios (K01 dies -> CCP wins, C01 dies -> KMT wins; wounded != dead)
+check("Supreme Commander Death Instant Victory works across all 3 scenarios", () => {
+  for (const sc of [1, 2, 3]) {
+    const s1 = E.createGame(sc, 0, 130 + sc);
+    s1.back.K01 = s1.t + 2; // wounded only -> game continues!
+    E.check(s1);
+    assert.ok(!s1.end, `Sc ${sc}: wounded K01 must NOT trigger instant victory`);
+    s1.back.K01 = 999; // permanently killed!
+    E.check(s1);
+    assert.equal(s1.end?.w, 2, `Sc ${sc}: killed K01 must grant CCP instant victory`);
+
+    const s2 = E.createGame(sc, 0, 140 + sc);
+    s2.back.C01 = 999; // Mao killed!
+    E.check(s2);
+    assert.equal(s2.end?.w, 1, `Sc ${sc}: killed C01 must grant KMT instant victory`);
+  }
+});
+
 console.log(`ALL ${passed} RULES AUDIT REGRESSION TESTS PASSED!`);
