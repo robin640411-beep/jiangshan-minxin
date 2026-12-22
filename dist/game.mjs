@@ -72,6 +72,7 @@ let s = null,
   sc = 1,
   mode = 1,
   chosen = 0,
+  peek = 0,
   hand = "",
   filter = "",
   origin = 0,
@@ -442,7 +443,7 @@ function start(state) {
   sc = s.sc;
   mode = s.mode;
   hand = filter = panel = "";
-  origin = chosen = 0;
+  origin = chosen = peek = 0;
   paused = false;
   view = watching() ? 0 : mode;
   latest = s.report?.seq || 0;
@@ -487,7 +488,7 @@ function focus(i, reset = true) {
   let m = $(".map");
   if (!m) return;
   fit = false;
-  if (reset) zoom = m.clientWidth < 660 ? 0.51 : Math.max(0.52, Math.min(0.63, m.clientWidth / 1800));
+  if (reset) zoom = m.clientWidth < 660 ? 0.68 : Math.max(0.56, Math.min(0.68, m.clientWidth / 1700));
   mapWidth = m.clientWidth;
   mapHeight = m.clientHeight;
   dx = mapWidth / 2 - x(i) * zoom;
@@ -498,7 +499,7 @@ function scale(v, a, b) {
   let m = $(".map");
   a ??= m.clientWidth / 2;
   b ??= m.clientHeight / 2;
-  let k = Math.max(Math.min(0.1, overview(m)[2]), Math.min(2.2, zoom * v));
+  let k = Math.max(Math.min(0.1, overview(m)[2]), Math.min(2.8, zoom * v));
   dx = a - ((a - dx) * k) / zoom;
   dy = b - ((b - dy) * k) / zoom;
   zoom = k;
@@ -555,6 +556,10 @@ function bindMap() {
           Math.hypot(x(i) * zoom + dx - e.clientX + r.left, y(i) * zoom + dy - e.clientY + r.top + 5),
         i = ids.reduce((a, b) => (dist(a) < dist(b) ? a : b));
       if (dist(i) < Math.max(19, 166 * zoom)) tapCity(i);
+      else if (peek) {
+        peek = 0;
+        $(".city-peek")?.remove();
+      }
     }
   };
 }
@@ -578,17 +583,19 @@ function counterNode(i, g) {
     n = sp(s, i),
     [tile, unit] = unitCounter(b);
   const title = g ? L[g].name : unit;
+  const gf = g ? face(s, g) : null;
   const art = g
-    ? `<image class="commander" x="-86" y="-65" width="100" height="100" href="${portrait(g, s.flip[g])}"/>`
-    : `<use class="troops" x="-86" y="-65" width="100" height="100" href="#unit-${tile}"/>`;
+    ? `<image class="commander" x="-92" y="-70" width="106" height="106" href="${portrait(g, s.flip[g])}"/>`
+    : `<use class="troops" x="-90" y="-68" width="104" height="104" href="#unit-${tile}"/>`;
   const len = Array.from(title).length;
   return `<g class="force">
-    ${b.l.length > 1 ? '<rect class="stack-edge" x="-94" y="-65" width="95" height="100" rx="6"/><rect class="stack-edge" x="-90" y="-65" width="95" height="100" rx="5"/>' : ""}
+    ${b.l.length > 1 ? '<rect class="stack-edge" x="-98" y="-70" width="100" height="106" rx="6"/><rect class="stack-edge" x="-95" y="-70" width="100" height="106" rx="5"/>' : ""}
     ${art}
-    ${b.a ? '<path stroke="#614512" stroke-width="2" fill="#ffd575" d="M-94 -68h14v28l-7 -6-7 6z"/>' : ""}
-    <text class="caption" x="56" y="29" ${len > 2 ? 'textLength="78" lengthAdjust="spacingAndGlyphs"' : ""}>${title}</text>
-    <g class="total" transform="translate(57 -33)">
-      <rect x="-34" y="-32" width="68" height="64" rx="32"/>
+    ${b.a ? '<path stroke="#614512" stroke-width="2" fill="#ffd575" d="M-98 -73h14v28l-7 -6-7 6z"/>' : ""}
+    <text class="caption" x="56" y="${gf ? "14" : "29"}" ${len > 2 ? 'textLength="78" lengthAdjust="spacingAndGlyphs"' : ""}>${title}</text>
+    ${gf ? `<rect class="gstat-bg" x="18" y="19" width="76" height="24" rx="5"/><text class="gstat" x="56" y="37">★${gf.S} ${gf.AD}</text>` : ""}
+    <g class="total" transform="translate(57 -39)">
+      <rect x="-34" y="-31" width="68" height="62" rx="31"/>
       <text class="count" y="14" ${n > 9 ? 'textLength="50" lengthAdjust="spacingAndGlyphs"' : ""}>${n}</text>
     </g>
   </g>`;
@@ -704,22 +711,22 @@ function mapDraw() {
             ? `<circle class="control" cx="72" cy="12" r="15"/>`
             : "";
       const pcFlagSvg = fl
-        ? `<g class="pc-flag f${fl}" transform="translate(86 -94)">
-            <circle class="pc-flag-bg" r="30" fill="#101d1a" stroke="#fff6db" stroke-width="4"/>
-            <line x1="-11" y1="-18" x2="-11" y2="20" stroke="#fff6db" stroke-width="5" stroke-linecap="round"/>
-            <path d="M-9 -17 L19 -8 L-9 3 Z" fill="${pcFlagFill[fl]}" stroke="#fff6db" stroke-width="2.5" stroke-linejoin="round"/>
+        ? `<g class="pc-flag f${fl}" transform="translate(92 70)">
+            <circle class="pc-flag-bg" r="26" fill="#101d1a" stroke="#fff6db" stroke-width="4"/>
+            <line x1="-10" y1="-15" x2="-10" y2="17" stroke="#fff6db" stroke-width="4.5" stroke-linecap="round"/>
+            <path d="M-8 -14 L16 -6 L-8 3 Z" fill="${pcFlagFill[fl]}" stroke="#fff6db" stroke-width="2.5" stroke-linejoin="round"/>
           </g>`
         : "";
       const fortSvg = ft
-        ? `<g class="fort-badge lv${ft}" transform="translate(-74 -94)">
-            <path class="fort-wall" d="M-40 -22 h14 v10 h10 v-10 h16 v10 h10 v-10 h14 v48 h-64 Z"/>
-            <text class="fort-txt" x="-8" y="16">${ft >= 2 ? "塞+2" : "堡+1"}</text>
+        ? `<g class="fort-badge lv${ft}" transform="translate(-80 72)">
+            <path class="fort-wall" d="M-34 -20 h12 v9 h8 v-9 h14 v9 h8 v-9 h12 v44 h-54 Z"/>
+            <text class="fort-txt" x="-7" y="15">${ft >= 2 ? "塞+2" : "堡+1"}</text>
           </g>`
         : "";
       const spySvg = s.spy[i]
-        ? `<g class="spy-badge" transform="translate(-82 70)">
-            <circle r="24" fill="#7d1414" stroke="#ffe19e" stroke-width="3.5"/>
-            <text y="9">密</text>
+        ? `<g class="spy-badge" transform="translate(0 -104)">
+            <circle r="22" fill="#7d1414" stroke="#ffe19e" stroke-width="3.5"/>
+            <text y="8">密</text>
           </g>`
         : "";
       return `<g data-city="${i}" class="node s${v}${fl ? " flagged" : ""}${ft ? " fortified fort" + ft : ""}${army ? " army" : ""}${!original && targets.has(i) ? " legal" : ""}${!original && (chosen || trace?.at) === i ? " selected" : ""}" transform="translate(${x(i)} ${y(i)})" aria-label="${label}">
@@ -747,7 +754,9 @@ function mapDraw() {
     roads +
     nodes;
   $(".officers")?.remove();
-  if (!mapOnly && !drawer && !layer && chosen && s.b[chosen].l.length > 1) showOfficers(chosen);
+  $(".city-peek")?.remove();
+  if (peek && !drawer) showCityPeek(peek);
+  else if (!mapOnly && !drawer && !layer && chosen && s.b[chosen].l.length > 1) showOfficers(chosen);
   $(".layers").innerHTML = [
     "兵力",
     "省控",
@@ -828,15 +837,97 @@ function showOfficers(i) {
     row.style.bottom = "auto";
   }
 }
+function showCityPeek(i) {
+  const n = N[i],
+    b = s.b[i],
+    h = pc(s, i),
+    g = E.boss(s, b),
+    total = sp(s, i),
+    ft = s.fort[i] || 0,
+    fl = s.f[i] || 0,
+    sup = supply(s, h || turn()).has(i),
+    map = $(".map");
+  if (!n || !map) return;
+  const terrName = terrainPalette[n.terrain][0];
+  const pills = [];
+  if (fl) pills.push(`<span class="cp-pill cp-flag s${fl}">⚑ ${side[fl]}插旗</span>`);
+  if (ft) pills.push(`<span class="cp-pill cp-fort">${ft >= 2 ? "堅固要塞 防+2" : "野戰工事 防+1"}</span>`);
+  if (s.spy[i]) pills.push(`<span class="cp-pill cp-spy">密 · 地下黨</span>`);
+  if (n.port) pills.push(`<span class="cp-pill">海港</span>`);
+  if (n.yangtze_port) pills.push(`<span class="cp-pill">江港</span>`);
+  if (n.airport) pills.push(`<span class="cp-pill">機場</span>`);
+  if (n.rail_hub) pills.push(`<span class="cp-pill">鐵路樞紐</span>`);
+  if (n.base_area) pills.push(`<span class="cp-pill">★ 根據地</span>`);
+  const kmtFix = M.meta.kmt_fixed_reinforcements[String(i)];
+  if (kmtFix) pills.push(`<span class="cp-pill cp-kmt">國府固定 +${kmtFix}</span>`);
+  else if (M.meta.kmt_warlord_reinforcements[String(i)]) pills.push(`<span class="cp-pill">省會 +1 灰</span>`);
+  else if (n.resource_value >= 2) pills.push(`<span class="cp-pill">資源 ${n.resource_value}</span>`);
+
+  const troops = [];
+  if (b.a) troops.push(`第 ${b.a} 兵團`);
+  if (b.n) troops.push(`${b.s == 3 ? "日軍" : b.s == 2 ? "紅軍" : "中央軍"} ${b.n}`);
+  if (b.g) troops.push(`${b.s == 5 ? "受降軍" : "地方軍"} ${b.g}`);
+  if (b.u) troops.push(`游擊隊 ${b.u}`);
+  if (b.e) troops.push(b.e > 0 ? "精銳" : "精銳耗損");
+
+  const leaders = g
+    ? [g, ...b.l.filter((id) => id !== g)]
+        .map((id) => {
+          const gf = face(s, id);
+          return btn(
+            "general:" + id,
+            `<img src="${portrait(id, s.flip[id])}" alt=""><div><b>${L[id].name}${id === g ? "（主官）" : ""}</b><small>★${gf.S} · 資歷 ${gf.P} · 攻防 ${gf.AD}${gf.tag ? " · [" + gf.tag + "]" : ""}</small></div>`,
+            "cp-gen" + (id === g ? " chief" : ""),
+            L[id].name + " 詳情",
+          );
+        })
+        .join("")
+    : "";
+
+  const legalHere = !watching() && human() ? filtered().filter((a) => dest(a) === i) : [];
+  const row = document.createElement("section");
+  row.className = "city-peek";
+  row.setAttribute("aria-label", n.name + " 地點詳情");
+  row.innerHTML =
+    `<div class="cp-head">` +
+    `<div class="cp-title"><strong>${n.name}</strong><span class="cp-sub">${P[area(i)].code} · ${terrName}</span>` +
+    `<span class="cp-sup ${sup ? "ok" : "oos"}">${sup ? "補給正常" : "斷補"}</span></div>` +
+    `<div class="cp-acts">${btn("zoomCity:" + i, "放大", "cp-zoom", "放大檢視此地")}${btn("hidePeek", "×", "cp-close", "關閉")}</div></div>` +
+    (pills.length ? `<div class="cp-pills">${pills.join("")}</div>` : "") +
+    `<div class="cp-force">${total ? `<b>${side[b.s || h]} 總兵力 ${total} SP</b>` + (troops.length ? `<span>${troops.join(" · ")}</span>` : "") : `<span class="muted">${h ? side[h] + "控制 · " : "無駐軍 · "}目前無兵力</span>`}</div>` +
+    (leaders ? `<div class="cp-gens">${leaders}</div>` : "") +
+    (legalHere.length && mobile.matches
+      ? `<div class="cp-footer">${btn("openCityActions", "查看此地可執行行動（" + legalHere.length + "）", "primary wide")}</div>`
+      : "");
+  map.after(row);
+  if (mobile.matches) {
+    const rect = map.getBoundingClientRect();
+    const dock = $(".dock");
+    if (!mapOnly && dock && dock.offsetHeight) {
+      row.style.bottom = Math.max(10, rect.bottom - dock.getBoundingClientRect().top + 8) + "px";
+    } else {
+      row.style.bottom = "12px";
+    }
+  }
+}
 function tapCity(i) {
   if (zoom < 0.27) {
     focus(i);
+    if (mobile.matches || watching() || mapOnly) {
+      peek = i;
+      $(".city-peek")?.remove();
+      showCityPeek(i);
+    }
     return;
   }
   if (mapOnly) {
+    peek = i;
     focus(i, false);
+    $(".city-peek")?.remove();
+    showCityPeek(i);
     return;
   }
+  if (mobile.matches || watching()) peek = i;
   select(i);
 }
 function select(i) {
@@ -1398,6 +1489,7 @@ function commitWatch(index) {
     const e = watchStep(s, index);
     if (mapOnly) toggleMapOnly(false);
     chosen = 0;
+    peek = 0;
     render();
     $(".side").scrollTop = 0;
     if (e.at && !fit) followWatch(e);
@@ -1847,7 +1939,33 @@ function command(k) {
     return schedule(true);
   }
   if (k === "wideMap" || k === "restore") return toggleMapOnly(k === "wideMap");
-  if (k === "actions" || k === "cards") return setDrawer(drawer === k ? "" : k);
+  if (k === "actions" || k === "cards") {
+    peek = 0;
+    $(".city-peek")?.remove();
+    return setDrawer(drawer === k ? "" : k);
+  }
+  if (k === "openCityActions") {
+    peek = 0;
+    $(".city-peek")?.remove();
+    return setDrawer("actions");
+  }
+  if (k === "hidePeek") {
+    peek = 0;
+    return $(".city-peek")?.remove();
+  }
+  if (cmd === "zoomCity" && N[n]) {
+    let m = $(".map");
+    if (m) {
+      fit = false;
+      zoom = Math.max(zoom < 1.15 ? 1.28 : Math.min(2.4, zoom * 1.35), 1.25);
+      mapWidth = m.clientWidth;
+      mapHeight = m.clientHeight;
+      dx = mapWidth / 2 - x(n) * zoom;
+      dy = mapHeight * 0.34 - y(n) * zoom;
+      transform();
+    }
+    return;
+  }
   if (cmd == "hideOfficers") return $(".officers")?.remove();
   if (cmd == "close") return dismiss();
   if (cmd == "guide") return guide();
@@ -1974,8 +2092,10 @@ function command(k) {
     if (firstReveal) focus(s.bat?.i || s.q[0]?.i || (sc == 1 ? 63 : sc == 2 ? 41 : 30));
     return schedule();
   }
-  if (k == "plus" || k == "minus") return scale(k == "plus" ? 1.25 : 0.8);
+  if (k == "plus" || k == "minus") return scale(k == "plus" ? 1.38 : 0.72);
   if (k == "fit") {
+    peek = 0;
+    $(".city-peek")?.remove();
     $(".officers")?.remove();
     fit = true;
     return transform();
