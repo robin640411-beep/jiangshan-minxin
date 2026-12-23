@@ -842,6 +842,8 @@ function close(s) {
       if (a.has(i)) {
         let b = s.b[i],
           isCav = !b.a && b.l.length && rank(s, b).P == "騎";
+        // In Scenario II before J30 surrender, United Front prohibits flipping the other Chinese faction's controlled space!
+        if (s.sc == 2 && !s.perm.surrendered && (s.f[i] == 3 - h || (!s.f[i] && s.p[area(i)] == 3 - h))) continue;
         if (reg(b) && !isCav) s.f[i] = h;
         else if (s.f[i] != h) s.f[i] = 0;
       }
@@ -1044,11 +1046,17 @@ function redeploy(s, t) {
 function pcOpts(s, h) {
   if (s.temp["lost" + h]) return [];
   let a = supply(s, h);
+  const ownedByOtherChina = (i) =>
+    s.sc == 2 && !s.perm.surrendered && (s.f[i] == 3 - h || (!s.f[i] && s.p[area(i)] == 3 - h));
   return ids
     .filter(
       (i) =>
         s.f[i] != h &&
-        ((s.b[i].s == h && reg(s.b[i]) && a.has(i)) || (!pc(s, i) && land[i].some((j) => pc(s, j) == h))),
+        !ownedByOtherChina(i) &&
+        ((s.b[i].s == h && reg(s.b[i]) && a.has(i)) ||
+          (!pc(s, i) &&
+            !s.b[i].s &&
+            land[i].some((j) => s.b[j].s == h && reg(s.b[j]) && a.has(j)))),
     )
     .map((i) => site(i, "設立控制旗"));
 }
@@ -1320,13 +1328,18 @@ function moves(s, t) {
     mp >= fortCost
   )
     add(i, fortCost, "fort", "修築工事");
+  const unitedFrontBlocked =
+    s.sc == 2 && !s.perm.surrendered && (s.f[i] == 3 - h || (!s.f[i] && s.p[area(i)] == 3 - h));
   const commissarRoot =
     h == 2 &&
+    !u &&
+    locs.has(i) &&
+    !t.commissarFlagged &&
     tag(s, b, "政委") &&
     ["rural", "forest", "mountain"].includes(N[i].terrain) &&
     !s.temp["lost" + h];
-  if (s.f[i] != h) {
-    if (commissarRoot) add(i, 1, "flag", "政委紮根插旗", { commissar: 1 });
+  if (s.f[i] != h && !unitedFrontBlocked) {
+    if (commissarRoot) add(i, 2, "flag", "政委紮根插旗", { commissar: 1 });
     else if (!u && locs.has(i) && !s.temp["lost" + h] && (b.a || b.l.length) && n >= 2 && reg(b) >= 2)
       add(i, 1, "flag", "留兵插旗（留 1 兵）", { garrison: 1 });
   }
@@ -1387,6 +1400,7 @@ function march(s, t, a) {
     }
     if (cmd == "flag") {
       s.f[i] = h;
+      if (a.commissar) t.commissarFlagged = 1;
       if (a.garrison) {
         t.limit = Math.max(1, marchStrength(s, t) - 1);
         t.adjusted = 1;
