@@ -689,6 +689,20 @@ dialog::backdrop {
   font-weight: 800;
   fill: #ffe8a8;
 }
+.node .army-marker .army-xxxx {
+  font-size: 20px;
+  font-weight: 900;
+  fill: #ffe28a;
+  letter-spacing: 1px;
+}
+.node .army-marker .army-title {
+  font-size: 22px;
+  font-weight: 900;
+  fill: #fffaf0;
+}
+.node .army-marker {
+  filter: drop-shadow(0 4px 6px rgba(16, 12, 8, 0.35));
+}
 .node .flag {
   font-size: 29px;
   fill: #743a0a;

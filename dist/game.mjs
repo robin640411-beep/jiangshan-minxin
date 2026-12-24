@@ -590,20 +590,95 @@ const terrainPalette = {
   rural: ["農村 · 游擊", "#ecb084", "#6c2a10"],
   plain: ["平原", "#f5f2e9", "#66563f"],
 };
+function armyMeta(sc, h, aid) {
+  if (h === 1) {
+    const names =
+      sc === 1
+        ? ["", "第一集團軍", "第二集團軍", "第三集團軍", "第四集團軍", "第五集團軍", "第六集團軍"]
+        : sc === 2
+          ? ["", "第一戰區", "第三戰區", "第五戰區", "第九戰區", "第八戰區", "第四戰區"]
+          : ["", "東北剿總", "徐州剿總", "華北剿總", "華中剿總", "西北長官", "第六兵團"];
+    return {
+      name: names[aid] || "第" + aid + "兵團",
+      short: "國" + ["", "①", "②", "③", "④", "⑤", "⑥"][aid],
+      cap: sc === 3 ? "15兵" : "12兵",
+      fill: "#1d4f8c",
+      dark: "#10305a",
+      tint: "#ddeaf8",
+    };
+  }
+  if (h === 2) {
+    const names =
+      sc === 1
+        ? ["", "紅一方面軍", "紅四方面軍", "紅二方面軍", "紅軍兵團", "紅軍兵團"]
+        : sc === 2
+          ? ["", "八路軍", "新四軍", "共軍兵團", "共軍兵團", "共軍兵團"]
+          : ["", "第一野戰軍", "第三野戰軍", "第二野戰軍", "第四野戰軍", "華北野戰軍"];
+    return {
+      name: names[aid] || "第" + aid + "軍團",
+      short: "共" + ["", "①", "②", "③", "④", "⑤"][aid],
+      cap: sc === 3 ? "15兵" : "10兵",
+      fill: "#a92420",
+      dark: "#6d1412",
+      tint: "#fae0dc",
+    };
+  }
+  if (h === 3) {
+    const names = ["", "華北方面軍", "華中派遣軍", "華南方面軍"];
+    return {
+      name: names[aid] || "第" + aid + "方面軍",
+      short: "日" + ["", "①", "②", "③"][aid],
+      cap: "12兵",
+      fill: "#a66c12",
+      dark: "#694106",
+      tint: "#fbf1d6",
+    };
+  }
+  const names = ["", "奉系東北軍", "晉綏軍團", "西北軍團", "新桂系軍團"];
+  return {
+    name: names[aid] || "軍閥軍團",
+    short: ["", "奉①", "晉②", "馮③", "桂④"][aid] || "閥" + aid,
+    cap: "10兵",
+    fill: "#505860",
+    dark: "#2f353b",
+    tint: "#e6e8ea",
+  };
+}
 function counterNode(i, g) {
   const b = s.b[i],
     n = sp(s, i),
     [tile, unit] = unitCounter(b);
   const title = g ? L[g].name : unit;
   const gf = g ? face(s, g) : null;
+  const len = Array.from(title).length;
+  // Deployed Army on map: render full physical XXXX Army Marker Counter!
+  if (b.a > 0) {
+    const am = armyMeta(s.sc, b.s, b.a);
+    const art = g
+      ? `<image class="commander" x="-88" y="-56" width="84" height="94" preserveAspectRatio="xMidYMin slice" href="${portrait(g, s.flip[g])}"/>`
+      : `<use class="troops" x="-88" y="-56" width="84" height="94" href="#unit-${tile}"/>`;
+    return `<g class="force army-marker">
+      <rect x="-96" y="-96" width="192" height="139" rx="10" fill="${am.tint}" stroke="${am.fill}" stroke-width="6"/>
+      <rect x="-94" y="-94" width="188" height="33" rx="6" fill="${am.fill}"/>
+      <text class="army-xxxx" x="-61" y="-71">XXXX</text>
+      <text class="army-title" x="28" y="-71" ${am.name.length > 4 ? 'textLength="114" lengthAdjust="spacingAndGlyphs"' : ""}>${am.name}</text>
+      ${b.l.length > 1 ? '<rect class="stack-edge" x="-92" y="-56" width="84" height="94" rx="5"/>' : ""}
+      ${art}
+      ${b.e > 0 ? `<rect x="-88" y="-56" width="24" height="22" rx="4" fill="${b.e === 1 ? "#e6a817" : "#6c5d49"}" stroke="#fff4d0" stroke-width="1.5"/><text x="-76" y="-40" font-size="15" font-weight="900" fill="#231704" text-anchor="middle">精</text>` : ""}
+      <g class="total" transform="translate(49 -31)">
+        <rect x="-32" y="-26" width="64" height="52" rx="26"/>
+        <text class="count" y="12" ${n > 9 ? 'textLength="46" lengthAdjust="spacingAndGlyphs"' : ""}>${n}</text>
+      </g>
+      <text class="caption" x="49" y="${gf ? "14" : "26"}" ${len > 2 ? 'textLength="76" lengthAdjust="spacingAndGlyphs"' : ""}>${title}</text>
+      ${gf ? `<rect class="gstat-bg" x="8" y="19" width="82" height="21" rx="5"/><text class="gstat" x="49" y="35">★${gf.S} ${gf.AD}</text>` : ""}
+    </g>`;
+  }
   const art = g
     ? `<image class="commander" x="-92" y="-70" width="106" height="106" href="${portrait(g, s.flip[g])}"/>`
     : `<use class="troops" x="-90" y="-68" width="104" height="104" href="#unit-${tile}"/>`;
-  const len = Array.from(title).length;
   return `<g class="force">
     ${b.l.length > 1 ? '<rect class="stack-edge" x="-98" y="-70" width="100" height="106" rx="6"/><rect class="stack-edge" x="-95" y="-70" width="100" height="106" rx="5"/>' : ""}
     ${art}
-    ${b.a ? '<path stroke="#614512" stroke-width="2" fill="#ffd575" d="M-98 -73h14v28l-7 -6-7 6z"/>' : ""}
     <text class="caption" x="56" y="${gf ? "14" : "29"}" ${len > 2 ? 'textLength="78" lengthAdjust="spacingAndGlyphs"' : ""}>${title}</text>
     ${gf ? `<rect class="gstat-bg" x="18" y="19" width="76" height="24" rx="5"/><text class="gstat" x="56" y="37">★${gf.S} ${gf.AD}</text>` : ""}
     <g class="total" transform="translate(57 -39)">
@@ -931,36 +1006,59 @@ function boardMarkers() {
     }
   }
 
-  // Helper to render strength tokens on a strength track (supports overlapping armies in same cell!)
-  const drawStrengthTrackTokens = (armiesMap, maxSp, getCellRect, st, prefixFn) => {
+  // Physical XXXX Army Marker Counter resting on the Army Track when an Army is unlocked but not yet formed!
+  const armyCounterSvg = (gx, gy, sz, h, aid) => {
+    const am = armyMeta(s.sc, h, aid);
+    const hdrH = Math.round(sz * 0.27);
+    return `<g class="bm-token" transform="translate(${gx} ${gy})">
+      <title>${am.name}軍團標記（尚未成立，待組建後移至版圖）</title>
+      <rect x="0" y="0" width="${sz}" height="${sz}" rx="12" fill="${am.tint}" stroke="${am.fill}" stroke-width="6"/>
+      <rect x="4" y="4" width="${sz - 8}" height="${hdrH}" rx="7" fill="${am.fill}"/>
+      <text x="${sz / 2}" y="${Math.round(hdrH * 0.76)}" font-size="${Math.round(sz * (am.name.length > 4 ? 0.14 : 0.165))}" font-weight="900" fill="#fffaf0">${am.name}</text>
+      <text x="${sz / 2}" y="${Math.round(sz * 0.49)}" font-size="${Math.round(sz * 0.155)}" font-weight="900" letter-spacing="3" fill="${am.dark}">X X X X</text>
+      <text x="${sz / 2}" y="${Math.round(sz * 0.67)}" font-size="${Math.round(sz * 0.13)}" font-weight="800" fill="#3a2f24">軍團標記 · 待命</text>
+      <rect x="${Math.round(sz * 0.08)}" y="${Math.round(sz * 0.74)}" width="${Math.round(sz * 0.84)}" height="${Math.round(sz * 0.19)}" rx="7" fill="${am.fill}"/>
+      <text x="${sz / 2}" y="${Math.round(sz * 0.875)}" font-size="${Math.round(sz * 0.115)}" font-weight="800" fill="#ffe9ad">6 移動力 · 上限 ${am.cap}</text>
+    </g>`;
+  };
+
+  // Helper to render strength tokens on a strength track (deployed armies on 1..maxSp, unformed unlocked armies resting on 0!)
+  const drawStrengthTrackTokens = (armiesMap, unlockedCount, maxSp, getCellRect, st, prefixFn) => {
     const buckets = {};
-    for (let [aidStr, info] of Object.entries(armiesMap)) {
-      const v = Math.max(0, Math.min(maxSp, info.n));
-      (buckets[v] = buckets[v] || []).push({ aid: +aidStr, ...info });
+    for (let aid = 1; aid <= unlockedCount; aid++) {
+      const info = armiesMap[aid];
+      const v = info ? Math.max(0, Math.min(maxSp, info.n)) : 0;
+      (buckets[v] = buckets[v] || []).push(
+        info ? { aid, deployed: true, ...info } : { aid, deployed: false, i: 0, n: 0 },
+      );
     }
     for (let [vStr, list] of Object.entries(buckets)) {
       const [bx, by, bw, bh] = getCellRect(+vStr);
       const cnt = list.length;
+      const cols = cnt <= 1 ? 1 : cnt <= 4 ? 2 : 3;
+      const rows = Math.ceil(cnt / cols);
       const sz =
         cnt === 1
           ? Math.min(bw - 14, bh - 14, 152)
-          : Math.min(Math.floor((bw - 14) / 2), Math.floor((bh - 12) / 2), 88);
+          : Math.min(Math.floor((bw - 10 - (cols - 1) * 4) / cols), Math.floor((bh - 10 - (rows - 1) * 4) / rows), 88);
       list.forEach((item, idx) => {
-        const ox =
-          cnt === 1
-            ? bw / 2
-            : cnt === 2
-              ? bw * (idx === 0 ? 0.29 : 0.71)
-              : bw * (idx % 2 === 0 ? 0.27 : 0.73);
-        const oy =
-          cnt === 1 ? bh / 2 : cnt <= 2 ? bh * (idx === 0 ? 0.34 : 0.66) : bh * (idx < 2 ? 0.27 : 0.73);
+        const ci = idx % cols,
+          ri = Math.floor(idx / cols);
+        const ox = bw / 2 + (ci - (cols - 1) / 2) * (sz + 4);
+        const oy = bh / 2 + (ri - (rows - 1) / 2) * (sz + 4);
         const label = prefixFn(item.aid);
+        const bg = item.deployed ? st.fill : st.dark;
+        const opacity = item.deployed ? "1" : "0.78";
+        const jumpAttr = item.deployed ? ` data-jump="${item.i}"` : "";
+        const tipTxt = item.deployed
+          ? `${st.lbl}${label}：駐${N[item.i].name}（${item.n} 兵力）`
+          : `${st.lbl}${label}：尚未成立（兵力軌待命）`;
         mk.push(
-          `<g class="bm-chip" transform="translate(${bx + ox} ${by + oy})" data-jump="${item.i}">
-            <title>${st.lbl}${label}：駐${N[item.i].name}（${item.n} 兵力）</title>
-            <rect class="bm-jump-bg" x="${-sz / 2}" y="${-sz / 2}" width="${sz}" height="${sz}" rx="${Math.round(sz * 0.16)}" fill="${st.fill}" stroke="#ffeaad" stroke-width="${cnt === 1 ? 4 : 3}"/>
-            <text y="${cnt === 1 ? -10 : -3}" font-size="${cnt === 1 ? Math.round(sz * 0.28) : Math.round(sz * 0.35)}" font-weight="900" fill="#fffaf0">${label}</text>
-            <text y="${cnt === 1 ? 26 : Math.round(sz * 0.34)}" font-size="${cnt === 1 ? Math.round(sz * 0.22) : Math.round(sz * 0.25)}" font-weight="800" fill="#ffe598">${item.n}兵</text>
+          `<g class="bm-chip" transform="translate(${bx + ox} ${by + oy})" opacity="${opacity}"${jumpAttr}>
+            <title>${tipTxt}</title>
+            <rect class="bm-jump-bg" x="${-sz / 2}" y="${-sz / 2}" width="${sz}" height="${sz}" rx="${Math.round(sz * 0.16)}" fill="${bg}" stroke="${item.deployed ? "#ffeaad" : "#cfd5dc"}" stroke-width="${cnt === 1 ? 4 : 2.5}"/>
+            <text y="${cnt === 1 ? -10 : -2}" font-size="${cnt === 1 ? Math.round(sz * 0.28) : Math.round(sz * 0.34)}" font-weight="900" fill="#fffaf0">${label}</text>
+            <text y="${cnt === 1 ? 26 : Math.round(sz * 0.33)}" font-size="${cnt === 1 ? Math.round(sz * 0.22) : Math.round(sz * 0.24)}" font-weight="800" fill="${item.deployed ? "#ffe598" : "#dce2e8"}">${item.deployed ? item.n + "兵" : "待命"}</text>
           </g>`,
         );
       });
@@ -971,9 +1069,10 @@ function boardMarkers() {
   const drawSideArmyPanel = (h, yTop, panelH, totalSlots, unlockedCount) => {
     const st = factionStyle[h];
     const map = armiesBySide[h];
-    // Left 0..15 vertical strength track
+    // Left 0..15 vertical strength track (includes unformed unlocked armies at 0!)
     drawStrengthTrackTokens(
       map,
+      unlockedCount,
       15,
       (val) => {
         const colI = val <= 7 ? 0 : 1,
@@ -1002,7 +1101,18 @@ function boardMarkers() {
         );
         continue;
       }
-      if (!info) continue;
+      if (!info) {
+        // Unformed Army: place its physical XXXX Army Marker Counter right here on the Army Track!
+        mk.push(armyCounterSvg(b1x + 4, b1y + 4, LB - 8, h, aid));
+        mk.push(
+          `<g transform="translate(${b2x + 12} ${b1y + Math.round(LB * 0.24)})">
+            <rect width="${b2w - 24}" height="${Math.round(LB * 0.52)}" rx="10" fill="rgba(255,252,242,.72)" stroke="${st.fill}" stroke-width="2" stroke-dasharray="10 6"/>
+            <text x="${(b2w - 24) / 2}" y="${Math.round(LB * 0.22)}" font-size="25" font-weight="900" fill="${st.fill}">尚未成立 · 軍團標記待命</text>
+            <text x="${(b2w - 24) / 2}" y="${Math.round(LB * 0.41)}" font-size="20" font-weight="700" fill="#6b5e4c">組建後標記移至版圖城市格</text>
+          </g>`,
+        );
+        continue;
+      }
       const { i, b, n, g } = info;
       if (g) mk.push(leaderCardSvg(b1x + 4, b1y + 4, LB - 8, g, "主官"));
       const subs = b.l.filter((x) => x !== g).slice(0, 2);
@@ -1042,6 +1152,7 @@ function boardMarkers() {
     if (s.sc === 2) {
       drawStrengthTrackTokens(
         map,
+        3,
         12,
         (v) => [7032 + v * 106, 1463, 104, 114],
         st,
@@ -1067,7 +1178,18 @@ function boardMarkers() {
         continue;
       }
       const info = map[aid];
-      if (!info) continue;
+      if (!info) {
+        // Unformed IJA Army: place physical XXXX IJA Army Marker right on the IJA Army Track!
+        mk.push(armyCounterSvg(b1x + 4, b1y + 4, LB - 8, 3, aid));
+        mk.push(
+          `<g transform="translate(${b2x + 24} ${b1y + 46})">
+            <rect width="${b2w - 48}" height="104" rx="12" fill="rgba(255,250,234,.75)" stroke="${st.fill}" stroke-width="2.5" stroke-dasharray="12 6"/>
+            <text x="${(b2w - 48) / 2}" y="46" font-size="28" font-weight="900" fill="${st.dark}">方面軍標記待命於此（尚未登陸／編組）</text>
+            <text x="${(b2w - 48) / 2}" y="84" font-size="22" font-weight="700" fill="#705936">翻出日軍登陸或滿 6 兵有將成軍後移至版圖</text>
+          </g>`,
+        );
+        continue;
+      }
       const { i, b, n, g } = info;
       if (g) mk.push(leaderCardSvg(b1x + 4, b1y + 4, LB - 8, g, "司令"));
       const subs = b.l.filter((x) => x !== g).slice(0, 3);
@@ -1094,6 +1216,7 @@ function boardMarkers() {
     if (s.sc === 1) {
       drawStrengthTrackTokens(
         map,
+        4,
         10,
         (v) => [8473 + v * 126, 1463, 124, 114],
         st,
@@ -1148,19 +1271,20 @@ function boardMarkers() {
           </g>`,
         );
       } else {
-        // Show current theater stance pill even if Warlord Army joined KMT or disbanded
+        // Unformed Warlord Army: place physical XXXX Warlord Army Marker right here + theater stance badge!
+        mk.push(armyCounterSvg(b1x + 4, b1y + 4, LB - 8, 4, aid));
         const note =
           stanceV === 1
-            ? "已附蔣親藍（併入國軍指揮）"
+            ? "已附蔣親藍（併入國軍指揮 · 軍閥標記撤回待命）"
             : stanceV === 2
-              ? "已起義轉紅"
-              : "未達 4 兵有將成軍門檻";
+              ? "已起義轉紅（軍閥標記撤回待命）"
+              : "未達 4 兵有將成軍門檻 · 標記待命於此";
         mk.push(
           `<g transform="translate(${b2x + 16} ${b1y + 24})">
             <rect width="230" height="124" rx="12" fill="${stanceBg}" stroke="#fff1cc" stroke-width="3.5"/>
             <text x="115" y="54" font-size="28" font-weight="900" fill="#fffaf0">${stanceTxt}</text>
             <text x="115" y="96" font-size="22" font-weight="700" fill="#ffe9ad">動搖 ${unrestVal} / 3</text>
-            <text x="580" y="74" font-size="28" font-weight="800" fill="#5b5244">${note}</text>
+            <text x="665" y="74" font-size="26" font-weight="800" fill="#5b5244">${note}</text>
           </g>`,
         );
       }
