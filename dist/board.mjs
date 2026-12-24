@@ -38,16 +38,11 @@ export function viewport(m, dx, dy, zoom) {
       width: (100 * Math.min(W - u, size)) / W + "%",
       height: (100 * Math.min(H - v, size)) / H + "%",
     });
-    tile.src = "art/a1/" + key + ".webp?v=600c";
+    tile.src = "art/a1/" + key + ".webp?v=600d";
     bg.append(tile);
   }
 }
-const bounds = [
-  Math.min(...ids.map(x)) - 155,
-  Math.max(...ids.map(x)) + 155,
-  Math.min(...ids.map(y)) - 165,
-  Math.max(...ids.map(y)) + 165,
-];
+const bounds = [0, W, 0, H];
 export function overview(m) {
   const [l, r, t, b] = bounds,
     w = m.clientWidth,

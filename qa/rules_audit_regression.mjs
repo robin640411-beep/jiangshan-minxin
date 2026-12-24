@@ -9,7 +9,7 @@ const code = fs
 const E = Function(
   "D",
   code.replace(/^import .+\n/, "").replace(/export /g, "") +
-    "\nreturn {N,M,L,C,P,ids,sp,pc,edge,roads,createGame,applyAction,legalActions,supply,moves,march,mods,battle,escape,resolve,applyLoss,settle,event,interrupt,reactable,warlord,japan,reinforce,arrive,round,after,nextRound,check,join,take,dip,grayStrike,playOptions,canAir,run}",
+    "\nreturn {N,M,L,C,P,ids,sp,pc,edge,roads,createGame,applyAction,legalActions,supply,moves,march,mods,battle,escape,resolve,applyLoss,settle,event,interrupt,reactable,warlord,japan,reinforce,arrive,round,after,nextRound,check,join,take,dip,grayStrike,playOptions,canAir,run,stance,put,ensureWarlordArmy,warlordArmyZones,warlordArmyNames}",
 )(D);
 
 let passed = 0;
@@ -483,6 +483,25 @@ check("7 intersecting IJA routes, player fork choice, coastal landing supply, an
   sCol2.b[86] = { s: 0, n: 0, g: 0, u: 0, l: [], a: 0, e: 0 };
   E.check(sCol2, false, true);
   assert.equal(sCol2.end?.w, 3, "Xi'an + Chongqing both falling to IJA must trigger joint collapse");
+});
+
+// 24. Four Great Warlords (奉系/晉綏/西北軍/新桂系) form Armies (max 10 SP) in Scenario I & release on joining KMT
+check("Four Great Warlords form Armies 1-4 in Sc1 and release on stance=1", () => {
+  const s = E.createGame(1, 0, 165);
+  assert.equal(s.b[10].a, 1, "Shenyang (Fengtian) must start as Warlord Army 1");
+  assert.equal(s.b[22].a, 2, "Taiyuan (Jin-Sui) must start as Warlord Army 2");
+  assert.equal(s.b[34].a, 3, "Zhengzhou (Guominjun) must start as Warlord Army 3");
+  assert.equal(s.b[70].a, 4, "Guilin (New Guangxi) must start as Warlord Army 4");
+
+  // Joining KMT (stance=1) releases the Warlord Army slot so KMT army limits stay intact
+  E.stance(s, 1, 1);
+  assert.equal(s.b[22].s, 1, "Taiyuan joins KMT");
+  assert.equal(s.b[22].a, 0, "Warlord Army slot released upon joining KMT");
+
+  // Reverting to Warlord (stance=0) automatically re-forms Warlord Army 2 when >= 4 SP + leader
+  E.stance(s, 1, 0);
+  assert.equal(s.b[22].s, 4, "Taiyuan reverts to Warlord");
+  assert.equal(s.b[22].a, 2, "Taiyuan re-forms Warlord Army 2 automatically");
 });
 
 console.log(`ALL ${passed} RULES AUDIT REGRESSION TESTS PASSED!`);

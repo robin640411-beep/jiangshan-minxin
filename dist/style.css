@@ -605,7 +605,7 @@ dialog::backdrop {
   height: 100%;
 }
 .terrain {
-  background: #eee5ca url(art/a1/overview.webp?v=600c) center/100% 100% no-repeat;
+  background: #eee5ca url(art/a1/overview.webp?v=600d) center/100% 100% no-repeat;
   pointer-events: none;
 }
 .terrain img {
@@ -759,6 +759,29 @@ dialog::backdrop {
 }
 .overview .node {
   cursor: zoom-in;
+}
+.board-markers {
+  pointer-events: none;
+}
+.board-markers [data-jump] {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.board-markers [data-jump]:hover .bm-jump-bg {
+  filter: brightness(1.12);
+  stroke: #ffe58f;
+  stroke-width: 5;
+}
+.board-markers text {
+  font-family: "Noto Serif TC", "Songti TC", "PingFang TC", sans-serif;
+  text-anchor: middle;
+  user-select: none;
+}
+.bm-token {
+  filter: drop-shadow(0 5px 7px rgba(14, 12, 10, 0.38));
+}
+.bm-chip {
+  filter: drop-shadow(0 3px 5px rgba(14, 12, 10, 0.34));
 }
 .maptools,
 .layers,

@@ -79,7 +79,9 @@ export const sp = (s, i) => num(s.b[i]),
   rank = (s, b) => face(s, boss(s, b)),
   loc = (s, id) => ids.find((i) => s.b[i].l.includes(id)),
   rail = (s, i, j) => roads[edge(i, j)]?.includes("rail") && !s.cut[edge(i, j)],
-  size = (s, h) => (s.sc == 3 ? 15 : h == 1 ? 12 : 10);
+  size = (s, h) => (h == 3 ? 12 : h == 4 ? 10 : s.sc == 3 ? 15 : h == 1 ? 12 : 10);
+export const warlordArmyZones = [0, 1, 2, 5];
+export const warlordArmyNames = ["", "奉系東北軍", "晉綏軍", "西北軍", "新桂系聯軍"];
 export const cupSchedule = [
   null,
   { 1: { 2: 2, 3: 2, 4: 1 }, 2: { 2: 4, 3: 4, 4: 4, 5: 3 }, 4: { 2: 2, 3: 1, 4: 1 } },
@@ -124,13 +126,13 @@ const setup = [
     [49, 2, 0, 0, 1],
     [73, 2, 0, 0, 1, "C09"],
     [75, 2, 0, 0, 1, "C18"],
-    [10, 4, 0, 4, 0, "W03"],
+    [10, 4, 0, 4, 0, "W03", 1],
     [1, 4, 0, 2, 0, "W23"],
-    [22, 4, 0, 4, 0, "W02 W06", 0, 1],
+    [22, 4, 0, 4, 0, "W02 W06", 2, 1],
     [17, 4, 0, 2, 0, "W08"],
-    [34, 4, 0, 4, 0, "W01 W09"],
+    [34, 4, 0, 4, 0, "W01 W09", 3],
     [26, 4, 0, 2, 0, "W10"],
-    [70, 4, 0, 4, 0, "W04 W05"],
+    [70, 4, 0, 4, 0, "W04 W05", 4],
     [69, 4, 0, 3, 0, "W11 W12"],
     [84, 4, 0, 3, 0, "W15"],
     [90, 4, 0, 2, 0, "W18"],
@@ -314,9 +316,13 @@ function stance(s, z, v) {
     let b = s.b[i];
     if (b.s == 4 && v == 1) {
       b.s = s.f[i] = 1;
+      b.a = 0; // Release Warlord Army slot upon joining KMT
     } else if (v <= 0 && b.s == 1 && b.g && !tag(s, b, "監軍")) {
-      if (!b.n) b.s = s.f[i] = 4;
-      else {
+      if (!b.n) {
+        b.s = s.f[i] = 4;
+        b.a = 0;
+        ensureWarlordArmy(s, i);
+      } else {
         let dest =
           land[i].find((j) => Z(j) == z && [0, 4].includes(s.b[j].s)) ||
           ids.find((j) => j != i && Z(j) == z && [0, 4].includes(s.b[j].s));
@@ -325,6 +331,7 @@ function stance(s, z, v) {
           let wl = b.l.filter((x) => x[0] == "W");
           b.l = b.l.filter((x) => x[0] != "W");
           s.b[dest].l.push(...wl);
+          ensureWarlordArmy(s, dest);
           cleanArmy(s, b);
         }
         b.g = 0;
@@ -336,15 +343,41 @@ function unrest(s, z, n) {
   s.unrest[z] = clamp(s.unrest[z] + n, 0, 3);
   if (s.sc == 1 && s.unrest[z] >= 3 && s.stance[z] == 1) stance(s, z, 0);
 }
+function ensureWarlordArmy(s, i) {
+  if (s.sc != 1) return;
+  let b = s.b[i];
+  if (!b || b.s != 4) return;
+  let aid = warlordArmyZones.indexOf(Z(i)) + 1;
+  if (!aid) return;
+  if (b.a) {
+    if (num(b) < 3 || !b.l.some((x) => !["游", "騎"].includes(face(s, x).P))) b.a = 0;
+    return;
+  }
+  if (
+    num(b) >= 4 &&
+    b.l.some((x) => !["游", "騎"].includes(face(s, x).P)) &&
+    !mine(s, 4).some((j) => s.b[j].a == aid)
+  ) {
+    b.a = aid;
+    log(s, name(i) + "組建地方軍閥第 " + aid + " 軍團（" + warlordArmyNames[aid] + "）");
+  }
+}
 function put(s, i, h, n = 1, gray = false, gu = false) {
   if (!i || !h || n <= 0) return;
   let b = s.b[i];
   if (b.s && b.s != h) return;
   b.s = h;
   b[gu ? "u" : gray || h == 4 ? "g" : "n"] += n;
+  if (h == 4) ensureWarlordArmy(s, i);
 }
 function cleanArmy(s, b) {
-  if (b.a && (!b.l.some((x) => !["游", "騎"].includes(face(s, x).P)) || (b.s == 3 && num(b) < 4))) b.a = 0;
+  if (
+    b.a &&
+    (!b.l.some((x) => !["游", "騎"].includes(face(s, x).P)) ||
+      (b.s == 3 && num(b) < 4) ||
+      (b.s == 4 && num(b) < 3))
+  )
+    b.a = 0;
 }
 function returnIjaToCup(s, id) {
   if (!id || id[0] != "J" || s.back[id] == 999 || loc(s, id)) return;
@@ -370,6 +403,7 @@ function place(s, id, i) {
   }
   delete s.back[id];
   if (!s.b[i].l.includes(id)) s.b[i].l.push(id);
+  if (s.b[i].s == 4) ensureWarlordArmy(s, i);
 }
 function destroy(s, b, permanent = false) {
   if (b.a && b.s <= 2) setSW(s, b.s, b.s == 1 ? -10 : -6, true);
@@ -3131,7 +3165,7 @@ function grayStrike(s, z, targets, bonus = 0, onlyBlue = false, extra = {}) {
   if (!j) return;
   let i = by(a, (i) => sp(s, i) - distance[i][j]);
   if (!onlyBlue && sp(s, i) < sp(s, j)) return;
-  battle(s, { i: j, from: i, h: 4, b: take(s, s.b[i], 6), bonus, ...extra });
+  battle(s, { i: j, from: i, h: 4, b: take(s, s.b[i], s.b[i].a ? 10 : 6), bonus, ...extra });
 }
 function warlord(s, id) {
   let c = C[id],
