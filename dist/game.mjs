@@ -1,5 +1,6 @@
 import * as E from "./engine.mjs";
 import { watchStep, verifyWatch } from "./watch.mjs";
+import { SIM_PROFILES } from "./sim.mjs";
 import { W, H, x, y, route, viewport, overview } from "./board.mjs";
 import {
   N,
@@ -44,6 +45,7 @@ const $ = (q) => document.querySelector(q),
     guide: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20M9 9a3 3 0 1 1 4 3l-1 2m0 3h.1",
     map: "M2 6l7-3 6 3 7-3v15l-7 3-6-3-7 3zM9 3v15m6-12v15",
     flag: "M5 22V3m0 1q4-2 8 0t7 0v10q-4 2-7 0t-8 0",
+    bolt: "M13 2L4 14h7l-1 8 10-13h-7l0-7z",
   };
 const icon = (k) => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + paths[k] + '"/></svg>',
   btn = (key, label, cl = "", alt = "") =>
@@ -94,9 +96,14 @@ let s = null,
   latestAI = 0,
   fit = false,
   tip = true,
-  preview = 0;
-const watching = () => s?.mode === 3,
-  human = () => !watching() && !s.end && (!s.mode || s.mode == s.q[0].h),
+  preview = 0,
+  simProfile = "fast",
+  simSeedInput = "",
+  simWorker = null,
+  simState = null;
+const simming = () => !!simState,
+  watching = () => !simming() && s?.mode === 3,
+  human = () => !simming() && !watching() && !s.end && (!s.mode || s.mode == s.q[0].h),
   turn = () => s.q[0]?.h || (watching() ? s.watch?.entries[0]?.h : s.mode) || 1;
 
 // The map keeps its own camera while a compact screen shows one drawer at a time.
@@ -114,7 +121,12 @@ function refreshDock() {
   board.classList.toggle("compact", mobile.matches);
   board.classList.toggle("map-only", mobile.matches && mapOnly);
   board.dataset.drawer = mobile.matches ? drawer : "";
-  board.classList.toggle("watching", watching());
+  board.classList.toggle("watching", watching() || simming());
+  board.classList.toggle("simming", simming());
+  if (simming()) {
+    renderSimBar();
+    return;
+  }
   if (watching()) {
     renderWatchBar();
     return;
@@ -227,6 +239,7 @@ dialog.oncancel = (e) => {
 };
 function lobby() {
   stop();
+  simState = null;
   s = null;
   app.innerHTML =
     '<section class="lobby"><header><div class="flex brand">' +
@@ -271,24 +284,57 @@ function lobby() {
       )
       .join("") +
     '</div><div class="pick"><div class="modes">' +
-    [1, 2, 0, 3]
+    [1, 2, 0, 3, 4]
       .map((h) =>
         btn(
           "mode" + h,
-          h === 3 ? "電腦觀戰" : h ? dot(h) + "執掌" + side[h] : icon("user") + "同機雙人",
+          h === 4
+            ? icon("bolt") + "快速模擬"
+            : h === 3
+              ? "電腦觀戰"
+              : h
+                ? dot(h) + "執掌" + side[h]
+                : icon("user") + "同機雙人",
           mode == h ? "sel" : "",
         ),
       )
       .join("") +
     "</div>" +
-    btn("start", mode === 3 ? "開始觀戰" : "開始戰役", "primary") +
-    '</div><div class="foot">' +
-    (mode === 3
-      ? "雙方由深思型電腦指揮，按「下一步」逐點觀戰"
-      : mode
-        ? "單人對戰　·　" + side[3 - mode] + "由深思型電腦指揮"
-        : "雙人對戰　·　換手時隱藏手牌") +
-    "　·　自動儲存進度</div></div></section>";
+    btn("start", mode === 4 ? "開始快速模擬" : mode === 3 ? "開始觀戰" : "開始戰役", "primary") +
+    "</div>" +
+    (mode === 4
+      ? '<div class="sim-setup"><div class="sim-setup-row"><span class="sim-setup-label">電腦思考強度</span><div class="sim-prof-btns">' +
+        Object.values(SIM_PROFILES)
+          .map((p) =>
+            btn(
+              "simProf:" + p.id,
+              "<b>" + p.label.split("（")[0] + "</b><small>" + p.label.replace(/^[^（]+/, "") + "</small>",
+              simProfile === p.id ? "sel" : "",
+            ),
+          )
+          .join("") +
+        '</div></div><div class="sim-setup-row"><label class="sim-setup-label" for="simSeed">對局亂數種子</label><input id="simSeed" class="sim-seed-input" type="number" inputmode="numeric" placeholder="留空自動隨機生成（填入數字可重現相同對局）" value="' +
+        simSeedInput +
+        '"></div><div class="sim-setup-desc">' +
+        SIM_PROFILES[simProfile].desc +
+        " · 全程詳細記錄每一步（牌局、手牌、兵力/插旗/省控變化量與會戰骰果），完成後一鍵下載 JSON 供分析。</div></div>"
+      : "") +
+    '<div class="foot">' +
+    (mode === 4
+      ? "背景高速執行整局電腦對戰，完整輸出可分析 JSON，不覆寫目前自動存檔"
+      : mode === 3
+        ? "雙方由深思型電腦指揮，按「下一步」逐點觀戰"
+        : mode
+          ? "單人對戰　·　" + side[3 - mode] + "由深思型電腦指揮"
+          : "雙人對戰　·　換手時隱藏手牌") +
+    (mode === 4 ? "" : "　·　自動儲存進度") +
+    "</div></div></section>";
+  const seedEl = $("#simSeed");
+  if (seedEl) {
+    seedEl.oninput = (e) => {
+      simSeedInput = e.target.value.replace(/[^\d]/g, "").slice(0, 10);
+    };
+  }
 }
 const intro = [
   "",
@@ -438,6 +484,7 @@ function persist(i = 0) {
 }
 function start(state) {
   stop();
+  simState = null;
   drawer = "";
   mapOnly = false;
   mapWidth = mapHeight = 0;
@@ -1637,7 +1684,7 @@ function showCityPeek(i) {
 function tapCity(i) {
   if (zoom < 0.27) {
     focus(i);
-    if (mobile.matches || watching() || mapOnly) {
+    if (mobile.matches || watching() || simming() || mapOnly) {
       peek = i;
       $(".city-peek")?.remove();
       showCityPeek(i);
@@ -1651,7 +1698,7 @@ function tapCity(i) {
     showCityPeek(i);
     return;
   }
-  if (mobile.matches || watching()) peek = i;
+  if (mobile.matches || watching() || simming()) peek = i;
   select(i);
 }
 function select(i) {
@@ -2280,6 +2327,575 @@ function commitWatch(index) {
     toast("本步未完成，請重試");
   }
 }
+function fmtDuration(ms) {
+  if (ms < 1000) return ms + " 毫秒";
+  const sec = ms / 1000;
+  if (sec < 60) return sec.toFixed(1) + " 秒";
+  const m = Math.floor(sec / 60);
+  const r = Math.round(sec - m * 60);
+  return m + " 分 " + r + " 秒";
+}
+function simStepCard(st) {
+  const act = st.action || {};
+  const cardTxt = act.card_id ? act.card_id + " " + (act.card_title || "") : "";
+  const moveTxt =
+    act.from && act.to && act.from !== act.to
+      ? act.from + " → " + act.to
+      : act.to || act.from || "";
+  const badges = [];
+  if (st.battle)
+    badges.push(
+      '<span class="sim-badge battle">會戰 · ' +
+        st.battle.location +
+        " " +
+        st.battle.winner +
+        "勝（−" +
+        st.battle.losses.att +
+        "/−" +
+        st.battle.losses.def +
+        "）</span>",
+    );
+  if (st.delta?.flags?.length)
+    badges.push(
+      '<span class="sim-badge flag">插旗 ' +
+        st.delta.flags.map((f) => f.city + "→" + f.to).join("、") +
+        "</span>",
+    );
+  if (st.delta?.provinces?.length)
+    badges.push(
+      '<span class="sim-badge prov">省控 ' +
+        st.delta.provinces.map((p) => p.code + "→" + p.to).join("、") +
+        "</span>",
+    );
+  if (st.ai_reveal)
+    badges.push('<span class="sim-badge third">' + st.ai_reveal.card_id + " " + st.ai_reveal.title + "</span>");
+  return (
+    '<div class="sim-step-item"><div class="sim-step-head"><span><b>#' +
+    st.step +
+    "</b> · T" +
+    st.turn +
+    "R" +
+    st.round +
+    " · " +
+    dot(st.side_id) +
+    st.side +
+    "</span><small>" +
+    st.task_kind +
+    " · " +
+    st.ai_think_ms +
+    "ms</small></div><div class=" +
+    '"sim-step-body">' +
+    (cardTxt ? "<strong>" + cardTxt + "</strong> · " : "") +
+    act.label +
+    (moveTxt && !act.label.includes(moveTxt) ? "（" + moveTxt + "）" : "") +
+    (act.mp_cost !== null ? " [−" + act.mp_cost + " MP]" : "") +
+    "</div>" +
+    (badges.length ? '<div class="sim-step-badges">' + badges.join("") + "</div>" : "") +
+    "</div>"
+  );
+}
+function simSidebar() {
+  const st = simState;
+  const p = st?.progress;
+  const stats = p?.stats;
+  const pct = p ? (p.done ? 100 : Math.min(99, Math.round((((p.turn - 1) + Math.min(p.round, 7) / 7) / p.maxTurns) * 100))) : 0;
+  const spd = p && p.elapsedMs > 80 ? Math.round((p.step * 1000) / p.elapsedMs) : 0;
+  const statusLbl = st.done
+    ? p?.aborted
+      ? "已中止"
+      : p?.error
+        ? "發生異常"
+        : "模擬完成"
+    : st.paused
+      ? "已暫停"
+      : "高速模擬中";
+  const statusCls = st.done ? (p?.error ? "err" : "done") : st.paused ? "paused" : "run";
+
+  let html =
+    '<div class="banner between"><strong>' +
+    icon("bolt") +
+    ' 電腦快速模擬</strong><span class="sim-pill ' +
+    statusCls +
+    '">' +
+    statusLbl +
+    "</span></div>" +
+    '<div class="sideinner sim-side">' +
+    '<div class="sim-meta-line"><span>' +
+    SIM_PROFILES[st.profile].label +
+    "</span><span>種子 #" +
+    st.seed +
+    "</span></div>" +
+    '<div class="sim-prog"><div class="sim-prog-bar"><i style="width:' +
+    pct +
+    '%"></i></div><div class="sim-prog-txt"><span>第 ' +
+    (p?.turn || 1) +
+    " / " +
+    (p?.maxTurns || 10) +
+    " 回合 · 第 " +
+    (p?.round || 1) +
+    " 輪</span><span>" +
+    fmtDuration(p?.elapsedMs || 0) +
+    (spd ? " · " + spd + " 步/秒" : "") +
+    "</span></div></div>" +
+    '<div class="sim-kpi-grid">' +
+    '<div class="sim-kpi"><small>已紀錄步數</small><b>' +
+    (p?.step || 0) +
+    "</b></div>" +
+    '<div class="sim-kpi"><small>會戰次數</small><b>' +
+    (stats?.battles?.total || 0) +
+    "</b></div>" +
+    '<div class="sim-kpi"><small>雙方插旗</small><b>藍' +
+    (stats?.flags_planted?.kmt || 0) +
+    " · 紅" +
+    (stats?.flags_planted?.ccp || 0) +
+    "</b></div>" +
+    '<div class="sim-kpi"><small>實控省區</small><b>藍' +
+    (p?.provinces?.kmt || 0) +
+    " · 紅" +
+    (p?.provinces?.ccp || 0) +
+    (sc === 2 ? " · 日" + (p?.provinces?.ija || 0) : "") +
+    "</b></div></div>";
+
+  if (st.done && p?.end) {
+    html +=
+      '<div class="sim-end-card"><div class="sim-end-win">' +
+      (p.end.w ? dot(p.end.w) + side[p.end.w] + "勝利" : "和局") +
+      "</div><small>" +
+      p.end.reason +
+      " · 比分 " +
+      (p.scores?.kmt ?? 0) +
+      " : " +
+      (p.scores?.ccp ?? 0) +
+      "</small></div>";
+  }
+
+  html += '<div class="sim-ctl-grid">';
+  if (st.running) {
+    html += btn("simPause", "暫停模擬", "wide") + btn("simAbort", "中止並產出紀錄", "wide");
+  } else if (st.paused) {
+    html +=
+      btn("simResume", "繼續模擬", "primary wide") +
+      btn("simDownload", "下載目前進度 JSON", "gold wide") +
+      btn("simAbort", "結束並結算", "wide");
+  } else if (st.done) {
+    html +=
+      btn("simDownload", "⬇ 下載完整模擬 JSON", "primary wide") +
+      btn("simModal", "查看模擬統計摘要", "gold wide") +
+      btn("simAgain", "再模擬一局（新種子）", "wide") +
+      btn("home", "回到主選單", "wide");
+  }
+  html += "</div>";
+
+  if (chosen) html += detail(chosen);
+
+  // Step / Battle / Flag / Turn Explorer
+  const tab = st.tab || "all";
+  html +=
+    '<div class="sim-tabs">' +
+    [
+      ["all", "步驟"],
+      ["battle", "會戰"],
+      ["flag", "插旗"],
+      ["turn", "回合"],
+    ]
+      .map(([k, l]) => btn("simTab:" + k, l, tab === k ? "sel" : ""))
+      .join("") +
+    "</div>";
+
+  const fullReport = st.report;
+  if (tab === "turn") {
+    const snaps = fullReport?.summary?.turn_snapshots || [];
+    html += snaps.length
+      ? '<div class="sim-turn-list">' +
+        snaps
+          .map(
+            (sn) =>
+              '<div class="sim-turn-row"><b>' +
+              (sn.label === "start_of_game" ? "開局" : "T" + sn.turn + (sn.label === "end_of_game" ? " 終" : " 末")) +
+              "</b><span>意志 藍" +
+              sn.sw.kmt +
+              "/紅" +
+              sn.sw.ccp +
+              "</span><span>省 藍" +
+              sn.provinces.kmt +
+              "/紅" +
+              sn.provinces.ccp +
+              (sc === 2 ? "/日" + sn.provinces.ija : "") +
+              "</span><span>軍團 藍" +
+              sn.armies.kmt +
+              "/紅" +
+              sn.armies.ccp +
+              "</span></div>",
+          )
+          .join("") +
+        "</div>"
+      : '<p class="muted">暫停或模擬完成後顯示各回合完整快照。</p>';
+  } else if (tab === "battle") {
+    const list = fullReport ? [...fullReport.battles].reverse().slice(0, 60) : p?.recentBattles || [];
+    html += list.length
+      ? '<div class="sim-steps">' +
+        list
+          .map(
+            (b) =>
+              '<div class="sim-step-item"><div class="sim-step-head"><span><b>第 ' +
+              b.battle_no +
+              " 戰</b> · T" +
+              b.turn +
+              " · #" +
+              b.step +
+              " · " +
+              b.location +
+              "</span><small>" +
+              b.scale +
+              "</small></div><div class=" +
+              '"sim-step-body">' +
+              dot(b.attacker_id) +
+              b.attacker +
+              " " +
+              b.att_sp +
+              "兵 vs " +
+              dot(b.defender_id) +
+              b.defender +
+              " " +
+              b.def_sp +
+              "兵 → <strong>" +
+              b.winner +
+              "勝</strong>（損 −" +
+              b.losses.att +
+              " / −" +
+              b.losses.def +
+              "）" +
+              (b.dice
+                ? "<br><small>骰果：攻 [" +
+                  b.dice.att.join("+") +
+                  "]" +
+                  fmtDrm(b.mods.att) +
+                  "=" +
+                  b.totals.att +
+                  " ｜ 守 [" +
+                  b.dice.def.join("+") +
+                  "]" +
+                  fmtDrm(b.mods.def) +
+                  "=" +
+                  b.totals.def +
+                  "</small>"
+                : "") +
+              "</div></div>",
+          )
+          .join("") +
+        "</div>"
+      : '<p class="muted">尚無會戰紀錄。</p>';
+  } else if (tab === "flag") {
+    const src = fullReport ? fullReport.steps : (p?.recentSteps || []).slice().reverse();
+    const list = src
+      .filter((x) => x.delta?.flags?.length || x.delta?.provinces?.length)
+      .reverse()
+      .slice(0, 80);
+    html += list.length
+      ? '<div class="sim-steps">' + list.map(simStepCard).join("") + "</div>"
+      : '<p class="muted">尚無插旗或省控變動紀錄。</p>';
+  } else {
+    const list = fullReport ? fullReport.steps.slice(-80).reverse() : p?.recentSteps || [];
+    html += list.length
+      ? '<p class="muted sim-note">顯示最近 ' +
+        list.length +
+        " 步（完整 " +
+        (p?.step || list.length) +
+        " 步與每格兵力／手牌／變化量均收錄於下載 JSON）。</p>" +
+        '<div class="sim-steps">' +
+        list.map(simStepCard).join("") +
+        "</div>"
+      : '<p class="muted">正在初始化模擬對局…</p>';
+  }
+
+  return html + "</div>";
+}
+function renderSimBar() {
+  const st = simState;
+  const p = st?.progress;
+  const compact = mobile.matches;
+  const pct = p ? (p.done ? 100 : Math.min(99, Math.round((((p.turn - 1) + Math.min(p.round, 7) / 7) / p.maxTurns) * 100))) : 0;
+  const summary = st.done
+    ? (p?.end ? (p.end.w ? side[p.end.w] + "勝利" : "和局") + " · " + p.end.reason : "模擬已結束")
+    : st.paused
+      ? "模擬已暫停 · 第 " + (p?.turn || 1) + " 回合 · " + (p?.step || 0) + " 步"
+      : "第 " + (p?.turn || 1) + " / " + (p?.maxTurns || 10) + " 回合 · 第 " + (p?.step || 0) + " 步 · " + (p?.stats?.battles?.total || 0) + " 戰";
+  const cta = st.done
+    ? btn("simDownload", "⬇ 下載 JSON", "primary watch-next")
+    : st.paused
+      ? btn("simResume", "繼續模擬", "primary watch-next")
+      : btn("simPause", "暫停", "watch-next");
+  if (compact) {
+    $(".dock").innerHTML =
+      '<button data-do="actions" class="watch-brief" aria-controls="orders" aria-expanded="' +
+      (drawer === "actions") +
+      '"><strong><b class="watch-label">' +
+      (drawer === "actions" ? "收起" : "監控") +
+      "</b>⚡ 快速模擬 · " +
+      pct +
+      "%</strong><span>" +
+      summary +
+      "</span><small>種子 #" +
+      st.seed +
+      " · " +
+      fmtDuration(p?.elapsedMs || 0) +
+      "</small></button>" +
+      cta;
+    $(".strip").innerHTML = "";
+  } else {
+    $(".dock").innerHTML = "";
+    $(".strip").innerHTML =
+      '<div class="sim-strip">' +
+      '<div class="sim-strip-info"><strong>' +
+      icon("bolt") +
+      " 電腦快速模擬 · " +
+      scenes[sc] +
+      "</strong><span>" +
+      summary +
+      " · 種子 #" +
+      st.seed +
+      " · 耗時 " +
+      fmtDuration(p?.elapsedMs || 0) +
+      '</span><div class="sim-prog-bar"><i style="width:' +
+      pct +
+      '%"></i></div></div>' +
+      '<div class="sim-strip-acts">' +
+      (st.done
+        ? btn("simModal", "統計摘要", "gold") +
+          btn("simAgain", "再模擬一局") +
+          btn("simDownload", "⬇ 下載完整對戰 JSON", "primary")
+        : st.paused
+          ? btn("simAbort", "結束") +
+            btn("simDownload", "下載目前 JSON", "gold") +
+            btn("simResume", "繼續模擬", "primary")
+          : btn("simAbort", "提前結束") + btn("simPause", "暫停模擬", "primary")) +
+      "</div></div>";
+  }
+}
+function showSimResultModal() {
+  const rep = simState?.report;
+  if (!rep) return;
+  const r = rep.result;
+  const m = rep.meta;
+  const st = rep.summary;
+  const prettyBytes = new Blob([JSON.stringify(rep, null, 2)]).size;
+  const sizeLabel =
+    prettyBytes >= 1024 * 1024
+      ? (prettyBytes / (1024 * 1024)).toFixed(2) + " MB"
+      : Math.round(prettyBytes / 1024) + " KB";
+  const snaps = (st.turn_snapshots || [])
+    .map(
+      (sn) =>
+        "<tr><td>" +
+        (sn.label === "start_of_game" ? "開局" : "T" + sn.turn) +
+        "</td><td>" +
+        sn.sw.kmt +
+        " / " +
+        sn.sw.ccp +
+        "</td><td>" +
+        (sn.pol ? (sn.pol > 0 ? "紅+" : "藍+") + Math.abs(sn.pol) : "中立") +
+        "</td><td>" +
+        sn.provinces.kmt +
+        " / " +
+        sn.provinces.ccp +
+        (m.scenario === 2 ? " / 日" + sn.provinces.ija : "") +
+        "</td><td>" +
+        sn.armies.kmt +
+        " / " +
+        sn.armies.ccp +
+        "</td></tr>",
+    )
+    .join("");
+  modal(
+    "快速模擬完成 · " + (r.winner_id ? side[r.winner_id] + "勝利" : r.winner),
+    '<div class="sim-modal">' +
+      '<div class="sim-modal-hero">' +
+      '<div class="sim-modal-win">' +
+      (r.winner_id ? dot(r.winner_id) : "") +
+      "<strong>" +
+      (r.winner_id ? side[r.winner_id] + "勝利" : r.winner) +
+      "</strong></div>" +
+      '<div class="sim-modal-reason">' +
+      r.reason +
+      "　｜　終局得分 藍 " +
+      r.scores.kmt +
+      " ： 紅 " +
+      r.scores.ccp +
+      "</div>" +
+      '<div class="sim-modal-sub">' +
+      m.scenario_name +
+      "（" +
+      m.years +
+      "） · " +
+      m.ai_profile_label +
+      " · 種子 #" +
+      m.seed +
+      "</div></div>" +
+      '<div class="sim-modal-grid">' +
+      "<div><small>總回合／步數</small><b>" +
+      m.total_turns +
+      " 回合 / " +
+      m.total_steps +
+      " 步</b></div>" +
+      "<div><small>模擬耗時</small><b>" +
+      fmtDuration(m.duration_ms) +
+      "</b></div>" +
+      "<div><small>總會戰（輾壓）</small><b>" +
+      st.battles.total +
+      " 戰（" +
+      st.battles.overruns +
+      "）</b></div>" +
+      "<div><small>將領陣亡／負傷</small><b>" +
+      st.battles.generals_killed +
+      " 亡 / " +
+      st.battles.generals_wounded +
+      " 傷</b></div>" +
+      "<div><small>插旗總計</small><b>藍" +
+      st.flags_planted.kmt +
+      " · 紅" +
+      st.flags_planted.ccp +
+      (m.scenario === 2 ? " · 日" + st.flags_planted.ija : m.scenario === 1 ? " · 灰" + st.flags_planted.warlord : "") +
+      "</b></div>" +
+      "<div><small>新組建兵團</small><b>藍 " +
+      st.armies_built.kmt +
+      " · 紅 " +
+      st.armies_built.ccp +
+      "</b></div></div>" +
+      '<div class="sim-modal-table-wrap"><table class="sim-modal-table"><thead><tr><th>時點</th><th>意志 藍/紅</th><th>政治</th><th>省控 藍/紅</th><th>軍團 藍/紅</th></tr></thead><tbody>' +
+      snaps +
+      "</tbody></table></div>" +
+      '<p class="muted sim-modal-hint">JSON 檔內含完整 ' +
+      m.total_steps +
+      " 步決策紀錄、雙方手牌、每步兵力／插旗／省控／軌條變化量、" +
+      rep.battles.length +
+      " 場會戰完整骰果與可重現回放牌序（約 " +
+      sizeLabel +
+      "）。</p>" +
+      '<div class="sim-modal-acts">' +
+      btn("simDownload", "⬇ 下載模擬對戰 JSON 檔（" + m.total_steps + " 步）", "primary wide") +
+      btn("close", "檢視最終戰局與逐步紀錄", "wide") +
+      btn("simAgain", "再模擬一局（新種子）", "wide") +
+      btn("home", "回到主選單", "wide") +
+      "</div></div>",
+  );
+}
+function downloadSimJson() {
+  const rep = simState?.report;
+  if (!rep) {
+    toast("模擬仍在進行中，請先暫停或等待對局結束");
+    return;
+  }
+  const text = JSON.stringify(rep, null, 2);
+  const blob = new Blob([text], { type: "application/json;charset=utf-8" });
+  const a = document.createElement("a");
+  const wName = rep.result.winner || "未完成";
+  a.download =
+    "江山與民心-模擬-" +
+    rep.meta.scenario_name +
+    "-" +
+    rep.meta.ai_profile +
+    "-seed" +
+    rep.meta.seed +
+    "-" +
+    wName +
+    ".json";
+  a.href = URL.createObjectURL(blob);
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  const mb = (blob.size / (1024 * 1024)).toFixed(2);
+  toast("已下載模擬紀錄 JSON（共 " + rep.meta.total_steps + " 步，" + mb + " MB）");
+}
+function startSimulation(overrideSeed = null) {
+  stop();
+  drawer = "";
+  mapOnly = false;
+  mapWidth = mapHeight = 0;
+  lock = false;
+  dialog.close();
+  dialog.innerHTML = "";
+  const parsedSeed =
+    overrideSeed !== null
+      ? overrideSeed >>> 0
+      : simSeedInput.trim()
+        ? (parseInt(simSeedInput.trim(), 10) >>> 0)
+        : (Math.random() * 2 ** 31) >>> 0;
+  s = createGame(sc, 3, parsedSeed);
+  mode = 4;
+  hand = filter = panel = "";
+  origin = chosen = peek = 0;
+  paused = false;
+  view = 0;
+  latest = s.report?.seq || 0;
+  latestAI = s.aiReveal?.seq || 0;
+  layer = 0;
+  tip = true;
+  simState = {
+    running: true,
+    paused: false,
+    done: false,
+    profile: simProfile,
+    seed: parsedSeed,
+    progress: null,
+    report: null,
+    tab: "all",
+  };
+  app.innerHTML =
+    '<div class="board"><div class="bar"></div><div class="battlefield"><div class="map"><div class="world"><div class="terrain"></div><svg viewBox="0 0 9933 7016"></svg></div><div class="layers"></div><div class="maptools">' +
+    btn("plus", "＋", "", "放大") +
+    btn("minus", "−", "", "縮小") +
+    btn("fit", "⊡", "", "全圖") +
+    btn("focus", "◎", "", "定位") +
+    '</div><div class="legend">' +
+    [1, 2, ...(sc == 2 ? [3] : sc == 1 ? [4] : [])].map(lab).join("") +
+    '</div></div><aside class="side" id="orders"></aside></div><div class="strip" id="cards"></div><nav class="dock" aria-label="模擬控制"></nav>' +
+    btn("restore", icon("shrink"), "restore-map", "返回操作介面") +
+    "</div>";
+  render();
+  bindMap();
+  fit = true;
+  transform();
+  simWorker = new Worker("./sim_worker.mjs", { type: "module" });
+  simWorker.onmessage = ({ data }) => {
+    if (!simState) return;
+    if (data.state) s = data.state;
+    if (data.progress) simState.progress = data.progress;
+    if (data.report) simState.report = data.report;
+    if (data.type === "started") {
+      simState.seed = data.seed;
+      render();
+    } else if (data.type === "progress") {
+      render();
+    } else if (data.type === "paused") {
+      simState.running = false;
+      simState.paused = true;
+      render();
+    } else if (data.type === "resumed") {
+      simState.running = true;
+      simState.paused = false;
+      render();
+    } else if (data.type === "done") {
+      simWorker?.terminate();
+      simWorker = null;
+      simState.running = false;
+      simState.paused = false;
+      simState.done = true;
+      render();
+      showSimResultModal();
+    }
+  };
+  simWorker.onerror = (e) => {
+    console.error(e);
+    simWorker?.terminate();
+    simWorker = null;
+    if (simState) {
+      simState.running = false;
+      simState.done = true;
+      render();
+    }
+    toast("背景模擬程序異常中斷");
+  };
+  simWorker.postMessage({ cmd: "start", sc, seed: parsedSeed, profile: simProfile });
+}
 function render() {
   let h = turn(),
     t = s.q[0],
@@ -2307,6 +2923,13 @@ function render() {
     tool("save", "存檔") +
     btn("wideMap", icon("expand"), "wide-map", "全螢幕地圖") +
     "</div>";
+  if (simming()) {
+    $(".side").innerHTML = simSidebar();
+    refreshDock();
+    mapDraw();
+    transform();
+    return;
+  }
   if (watching()) {
     $(".side").innerHTML = watchExplanation();
     refreshDock();
@@ -2679,10 +3302,12 @@ function stop() {
   job++;
   worker?.terminate();
   worker = null;
+  simWorker?.terminate();
+  simWorker = null;
   busy = false;
 }
 function schedule(step = false) {
-  if (!s || paused || busy) return;
+  if (!s || paused || busy || simming()) return;
   if (watching() && !step) return;
   if (s.end) {
     modal(
@@ -2906,6 +3531,33 @@ function command(k) {
     };
     return f.click();
   }
+  if (cmd == "simProf" && SIM_PROFILES[arg]) {
+    simProfile = arg;
+    return lobby();
+  }
+  if (k == "simPause") {
+    simWorker?.postMessage({ cmd: "pause" });
+    return;
+  }
+  if (k == "simResume") {
+    simWorker?.postMessage({ cmd: "resume" });
+    return;
+  }
+  if (k == "simAbort") {
+    simWorker?.postMessage({ cmd: "abort" });
+    return;
+  }
+  if (k == "simDownload") return downloadSimJson();
+  if (k == "simModal") return showSimResultModal();
+  if (k == "simAgain") {
+    simSeedInput = "";
+    return startSimulation((Math.random() * 2 ** 31) >>> 0);
+  }
+  if (cmd == "simTab" && simState) {
+    simState.tab = arg;
+    render();
+    return;
+  }
   if (/^sc\d/.test(k)) {
     sc = +k[2];
     return lobby();
@@ -2914,6 +3566,7 @@ function command(k) {
     mode = +k[4];
     return lobby();
   }
+  if (k == "start" && mode === 4) return startSimulation();
   if (k == "start" && store(0) && !JSON.parse(store(0)).end)
     return modal(
       "開始新戰役",
@@ -2921,6 +3574,20 @@ function command(k) {
     );
   if (k == "start" || k == "new") return start(createGame(sc, mode));
   if (k == "menu") {
+    if (simming()) {
+      if (simState.running) simWorker?.postMessage({ cmd: "pause" });
+      return modal(
+        "快速模擬選單",
+        '<div class="stack">' +
+          (simState.report ? btn("simDownload", "⬇ 下載模擬對戰 JSON", "primary") : "") +
+          (simState.done ? btn("simModal", "模擬統計摘要") : "") +
+          btn("status", "目前戰略總覽") +
+          btn("simAgain", "重新模擬一局（新種子）") +
+          btn("notes", "規則補判") +
+          btn("home", "回到主選單") +
+          "</div>",
+      );
+    }
     stop();
     if (watching()) renderWatchBar();
     paused = true;

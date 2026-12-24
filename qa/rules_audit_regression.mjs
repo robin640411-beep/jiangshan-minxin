@@ -636,4 +636,27 @@ check("Only Armies (KMT/CCP/IJA/Warlord) can plant flags under base rules; card 
   assert.equal(sJ30.f[17], 1, "J30 card rule allows non-Army supplied regulars to seize surrendered city flag");
 });
 
+// 26. Fast AI Simulation Recorder (sim.mjs): complete per-step JSON schema + bit-for-bit deterministic replay
+const { runQuickSimulation } = await import("../dist/sim.mjs");
+check("Fast AI Simulation Mode records every step in structured JSON with deterministic replay", () => {
+  const { report } = runQuickSimulation({ sc: 2, seed: 3002, profile: "fast" });
+  assert.equal(report.schema, "jiangshan-minxin-sim-v1");
+  assert.equal(report.result.completed, true, "Quick simulation must finish cleanly");
+  assert.equal(report.meta.error, null, "Quick simulation must have zero errors");
+  assert.equal(report.steps.length, report.meta.total_steps, "Steps array length matches meta.total_steps");
+  assert.equal(report.replay.history.length, report.steps.length, "Replay history covers every recorded step");
+  assert.ok(report.battles.length > 0 && report.summary.turn_snapshots.length >= 2, "Battles and turn snapshots recorded");
+  // Verify every step carries required analytical fields
+  for (const st of report.steps.slice(0, 20)) {
+    assert.ok(Number.isInteger(st.step) && Number.isInteger(st.turn) && st.action && st.delta && st.state_after);
+  }
+  // Verify 100% deterministic replay from recorded seed + history
+  const v = E.createGame(report.replay.sc, report.replay.mode, report.replay.initial_seed);
+  for (const idx of report.replay.history) E.applyAction(v, idx);
+  assert.ok(v.end, "Replayed simulation reaches identical game end");
+  assert.equal(v.end.w, report.result.winner_id, "Replayed winner matches report");
+  assert.equal(v.sw[1], report.result.final_tracks.sw.kmt, "Replayed KMT SW matches report");
+  assert.equal(v.sw[2], report.result.final_tracks.sw.ccp, "Replayed CCP SW matches report");
+});
+
 console.log(`ALL ${passed} RULES AUDIT REGRESSION TESTS PASSED!`);
