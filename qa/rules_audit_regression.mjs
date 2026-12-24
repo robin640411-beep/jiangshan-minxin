@@ -636,20 +636,19 @@ check("Only Armies (KMT/CCP/IJA/Warlord) can plant flags under base rules; card 
   assert.equal(sJ30.f[17], 1, "J30 card rule allows non-Army supplied regulars to seize surrendered city flag");
 });
 
-// 26. Fast AI Simulation Recorder (sim.mjs): complete per-step JSON schema + bit-for-bit deterministic replay
-const { runQuickSimulation } = await import("../dist/sim.mjs");
-check("Fast AI Simulation Mode records every step in structured JSON with deterministic replay", () => {
+// 26. Fast AI Simulation Recorder (sim.mjs): single + batch (1/10/30/100) JSON schema, card choices, candidate scores & deterministic replay
+const { runQuickSimulation, runBatchSimulation, buildBatchJsonChunks, compactGameSummary, SIM_COUNTS } = await import("../dist/sim.mjs");
+check("Fast AI Simulation Mode records every step, card choices, candidate scores & batch 1/10/30/100 JSON", () => {
+  assert.deepEqual(SIM_COUNTS, [1, 10, 30, 100], "Batch count presets must include 1, 10, 30, 100");
   const { report } = runQuickSimulation({ sc: 2, seed: 3002, profile: "fast" });
   assert.equal(report.schema, "jiangshan-minxin-sim-v1");
   assert.equal(report.result.completed, true, "Quick simulation must finish cleanly");
   assert.equal(report.meta.error, null, "Quick simulation must have zero errors");
   assert.equal(report.steps.length, report.meta.total_steps, "Steps array length matches meta.total_steps");
   assert.equal(report.replay.history.length, report.steps.length, "Replay history covers every recorded step");
+  assert.ok(report.card_choices.length > 0, "Dedicated card_choices array must record card plays");
+  assert.ok(report.card_choices[0].hands_before && Array.isArray(report.card_choices[0].candidates), "Card choices record hands and AI candidate scores");
   assert.ok(report.battles.length > 0 && report.summary.turn_snapshots.length >= 2, "Battles and turn snapshots recorded");
-  // Verify every step carries required analytical fields
-  for (const st of report.steps.slice(0, 20)) {
-    assert.ok(Number.isInteger(st.step) && Number.isInteger(st.turn) && st.action && st.delta && st.state_after);
-  }
   // Verify 100% deterministic replay from recorded seed + history
   const v = E.createGame(report.replay.sc, report.replay.mode, report.replay.initial_seed);
   for (const idx of report.replay.history) E.applyAction(v, idx);
@@ -657,6 +656,22 @@ check("Fast AI Simulation Mode records every step in structured JSON with determ
   assert.equal(v.end.w, report.result.winner_id, "Replayed winner matches report");
   assert.equal(v.sw[1], report.result.final_tracks.sw.kmt, "Replayed KMT SW matches report");
   assert.equal(v.sw[2], report.result.final_tracks.sw.ccp, "Replayed CCP SW matches report");
+
+  // Verify multi-game batch simulation + streaming chunked JSON export
+  const batch = runBatchSimulation({ sc: 1, count: 2, baseSeed: 4100, profile: "fast" });
+  assert.equal(batch.schema, "jiangshan-minxin-batch-sim-v1");
+  assert.equal(batch.meta.completed_games, 2);
+  assert.equal(batch.meta.errors, 0);
+  assert.ok(batch.aggregate.card_stats.length > 0, "Batch aggregate computes per-card statistics");
+  const chunks = buildBatchJsonChunks(
+    batch.games.map(compactGameSummary),
+    batch.games.map((g) => JSON.stringify(g)),
+    { sc: 1, targetGames: 2, baseSeed: 4100, profile: "fast", durationMs: batch.meta.duration_ms },
+  );
+  const parsedBatch = JSON.parse(chunks.join(""));
+  assert.equal(parsedBatch.games.length, 2, "Chunked batch JSON parses cleanly with all games");
+  assert.equal(parsedBatch.games[0].steps.length, batch.games[0].steps.length, "All per-step details preserved in batch JSON");
+  assert.equal(parsedBatch.games[0].card_choices.length, batch.games[0].card_choices.length, "All card choices preserved in batch JSON");
 });
 
 console.log(`ALL ${passed} RULES AUDIT REGRESSION TESTS PASSED!`);

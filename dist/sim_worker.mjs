@@ -1,6 +1,5 @@
-// Background Web Worker for AI-vs-AI Fast Simulation Mode.
-// Streams periodic board snapshots + progress to the UI without blocking the main thread.
-import { SimSession } from "./sim.mjs";
+// Background Web Worker for AI-vs-AI Fast Simulation Mode (single live match OR 10/30/100 batch worker pool).
+import { SimSession, compactGameSummary } from "./sim.mjs";
 
 let session = null;
 let paused = false;
@@ -39,7 +38,6 @@ function pump() {
     while (!session.done && count < maxBatch && performance.now() - sliceStart < maxSliceMs) {
       session.stepOne();
       count++;
-      // Flush immediately right after a battle or turn change so live UI stays responsive
       const last = session.steps[session.steps.length - 1];
       if (last?.battle || last?.ai_reveal) break;
     }
@@ -64,6 +62,7 @@ function pump() {
 onmessage = ({ data }) => {
   if (!data || !data.cmd) return;
   switch (data.cmd) {
+    // Single-game live streaming mode (1 局)
     case "start":
       clearLoop();
       paused = false;
@@ -72,6 +71,7 @@ onmessage = ({ data }) => {
         seed: data.seed,
         profile: data.profile,
         maxSteps: data.maxSteps || 5000,
+        gameNo: 1,
       });
       postMessage({
         type: "started",
@@ -109,13 +109,40 @@ onmessage = ({ data }) => {
         sendFinal();
       }
       break;
-    case "snapshot":
-      if (session) {
+
+    // Multi-game batch pool mode (10 / 30 / 100 局): runs one complete game and pre-serializes full JSON off the main thread!
+    case "runGame": {
+      clearLoop();
+      try {
+        const g = new SimSession({
+          sc: data.sc,
+          seed: data.seed,
+          profile: data.profile,
+          maxSteps: data.maxSteps || 5000,
+          gameNo: data.gameNo || 1,
+        });
+        while (!g.done) g.stepOne();
+        const report = g.buildReport();
+        const summary = compactGameSummary(report);
+        // Serialize full game (with ALL steps, ALL card choices & candidate scores, ALL battles, replay) inside worker!
+        const gameJson = JSON.stringify(report);
         postMessage({
-          type: "snapshot",
-          report: session.buildReport(),
+          type: "gameDone",
+          gameNo: data.gameNo,
+          summary,
+          gameJson,
+          byteSize: gameJson.length,
+          state: g.s,
+        });
+      } catch (err) {
+        postMessage({
+          type: "gameError",
+          gameNo: data.gameNo,
+          seed: data.seed,
+          error: String(err?.stack || err),
         });
       }
       break;
+    }
   }
 };

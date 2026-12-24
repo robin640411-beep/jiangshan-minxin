@@ -1,4 +1,4 @@
-// Fast AI-vs-AI simulation engine & detailed per-step JSON recorder.
+// Fast AI-vs-AI simulation engine (single & 10/30/100-game batch) & detailed per-step JSON recorder.
 // Pure ESM (zero DOM dependencies): runs inside sim_worker.mjs (browser) and Node.js (QA/CLI).
 import {
   N,
@@ -22,23 +22,25 @@ import {
 } from "./engine.mjs";
 import { chooseAIAction } from "./ai.mjs";
 
+export const SIM_COUNTS = [1, 10, 30, 100];
+
 export const SIM_PROFILES = {
   fast: {
     id: "fast",
     label: "極速（直覺＋CRN）",
-    desc: "毫秒級單步推演，約 5–15 秒跑完一整局",
+    desc: "毫秒級單步推演：單局約 2 秒、10 局約 8 秒、30 局約 20 秒、100 局約 60 秒（多核並行）",
     ms: () => 0,
   },
   balanced: {
     id: "balanced",
     label: "平衡（輕量 MCTS）",
-    desc: "出牌與戰役啟動輕度蒙地卡羅搜尋，約 30–60 秒",
+    desc: "出牌與戰役啟動輕度蒙地卡羅搜尋：單局約 30–50 秒（建議用於 1–10 局）",
     ms: (t) => (t.k === "play" ? 180 : t.k === "campaign" ? 80 : t.k === "march" ? 35 : 0),
   },
   deep: {
     id: "deep",
     label: "深思（MCTS）",
-    desc: "深度蒙地卡羅搜尋，貼近單人對戰電腦棋力，約 2–4 分鐘",
+    desc: "深度蒙地卡羅搜尋，貼近單人對戰電腦棋力（建議用於單局深度復盤）",
     ms: (t) => (t.k === "play" ? 900 : t.k === "campaign" ? 260 : t.k === "march" ? 110 : 40),
   },
 };
@@ -194,7 +196,34 @@ function buildDelta(s, before) {
     }
   }
 
-  return { tracks, troops, flags, provinces, forts, cuts, spies, stance, unrest, armies };
+  // Keep only non-empty keys for compact 100-game JSON while preserving full fidelity
+  const out = {};
+  if (Object.keys(tracks).length) out.tracks = tracks;
+  if (troops.length) out.troops = troops;
+  if (flags.length) out.flags = flags;
+  if (provinces.length) out.provinces = provinces;
+  if (forts.length) out.forts = forts;
+  if (cuts.length) out.cuts = cuts;
+  if (spies.length) out.spies = spies;
+  if (stance.length) out.stance = stance;
+  if (unrest.length) out.unrest = unrest;
+  if (armies.length) out.armies = armies;
+  return out;
+}
+
+function summarizeHandOptions(legal) {
+  const byCard = new Map();
+  for (const a of legal) {
+    if (!a.id) continue;
+    let rec = byCard.get(a.id);
+    if (!rec) {
+      rec = { card_id: a.id, title: C[a.id]?.title || a.id, oc: C[a.id]?.oc ?? null, acts: [] };
+      byCard.set(a.id, rec);
+    }
+    const act = a.act || (a.cancel ? "cancel" : "react");
+    if (!rec.acts.includes(act)) rec.acts.push(act);
+  }
+  return [...byCard.values()];
 }
 
 function formatBattle(r, battleNo, stepNo) {
@@ -300,8 +329,9 @@ function collectCasualties(s) {
 }
 
 export class SimSession {
-  constructor({ sc = 1, seed = null, profile = "fast", maxSteps = 5000 } = {}) {
+  constructor({ sc = 1, seed = null, profile = "fast", maxSteps = 5000, gameNo = 1 } = {}) {
     this.sc = sc;
+    this.gameNo = gameNo;
     this.profile = SIM_PROFILES[profile] ? profile : "fast";
     this.maxSteps = maxSteps;
     this.seed = Number.isInteger(seed) ? seed >>> 0 : (Math.random() * 2 ** 31) >>> 0;
@@ -310,6 +340,7 @@ export class SimSession {
     this.generatedAt = new Date().toISOString();
     this.stepCount = 0;
     this.steps = [];
+    this.cardChoices = [];
     this.battles = [];
     this.thirdPartyFlips = [];
     this.turnSnapshots = [makeTurnSnapshot(this.s, this.s.t, "start_of_game")];
@@ -349,17 +380,23 @@ export class SimSession {
     const legal = legalActions(s);
     const prompt = promptText(s);
     const before = takeBefore(s);
-    const handsBefore =
-      t.k === "play" || t.k === "bid" || t.k === "react"
-        ? { kmt: [...s.hand[1]], ccp: [...s.hand[2]] }
-        : null;
+    const isCardChoice = t.k === "play" || t.k === "bid" || t.k === "react";
+    const handsBefore = isCardChoice ? { kmt: [...s.hand[1]], ccp: [...s.hand[2]] } : null;
+    const handOptions = isCardChoice ? summarizeHandOptions(legal) : null;
+    const scBefore = isCardChoice ? scores(s) : null;
 
     const ms = SIM_PROFILES[this.profile].ms(t);
     let sims = 0;
+    const audit = {};
     const t0 = performance.now();
-    const chosen = chooseAIAction(s, ms, (_, n) => {
-      sims = n;
-    });
+    const chosen = chooseAIAction(
+      s,
+      ms,
+      (_, n) => {
+        sims = n;
+      },
+      audit,
+    );
     const thinkMs = Math.round((performance.now() - t0) * 10) / 10;
     const a = legal[chosen.index];
     if (!a) {
@@ -376,7 +413,6 @@ export class SimSession {
     applyAction(s, a);
     this.stepCount++;
 
-    // Extract newly appended log lines (s.log is unshifted newest-first)
     let newLogCount = Math.max(0, s.log.length - before.logLen);
     while (newLogCount < s.log.length && before.logHead && s.log[newLogCount] !== before.logHead) {
       newLogCount++;
@@ -396,7 +432,7 @@ export class SimSession {
       if (a.act === "build") this.stats.armies_built[sideKey]++;
     }
     const fKey = ["", "kmt", "ccp", "ija", "warlord"];
-    for (const fl of delta.flags) {
+    for (const fl of delta.flags || []) {
       if (fl.to_id >= 1 && fl.to_id <= 4) this.stats.flags_planted[fKey[fl.to_id]]++;
     }
 
@@ -443,7 +479,6 @@ export class SimSession {
       this.thirdPartyFlips.push(aiRevealRec);
     }
 
-    // Record end-of-turn snapshot whenever turn advances or game ends
     if (s.t > before.t) {
       this.turnSnapshots.push(makeTurnSnapshot(s, before.t, "end_of_turn"));
     } else if (s.end) {
@@ -451,6 +486,16 @@ export class SimSession {
     }
 
     const scNow = scores(s);
+    const stateAfter = {
+      turn: s.t,
+      round: s.r,
+      sw: { kmt: s.sw[1], ccp: s.sw[2] },
+      pol: s.pol,
+      inf: s.inf,
+      provinces: { kmt: scNow.p[1], ccp: scNow.p[2], ija: scNow.p[3] },
+      scores: { kmt: scNow.val[1], ccp: scNow.val[2] },
+    };
+
     const stepRec = {
       step: this.stepCount,
       turn: before.t,
@@ -478,6 +523,9 @@ export class SimSession {
         card_flag: !!a.cardFlag,
         skip: !!a.skip,
       },
+      ai_method: audit.method || null,
+      ai_reason: audit.reason || null,
+      ai_candidates: isCardChoice || audit.candidates?.length > 1 ? audit.candidates || [] : undefined,
       hands_before: handsBefore,
       ai_think_ms: thinkMs,
       ai_simulations: sims,
@@ -485,17 +533,43 @@ export class SimSession {
       battle: battleRec,
       ai_reveal: aiRevealRec,
       logs,
-      state_after: {
-        turn: s.t,
-        round: s.r,
-        sw: { kmt: s.sw[1], ccp: s.sw[2] },
-        pol: s.pol,
-        inf: s.inf,
-        provinces: { kmt: scNow.p[1], ccp: scNow.p[2], ija: scNow.p[3] },
-        scores: { kmt: scNow.val[1], ccp: scNow.val[2] },
-      },
+      state_after: stateAfter,
     };
     this.steps.push(stepRec);
+
+    // Record dedicated card-play / interrupt / bid choice entry for direct card analysis!
+    if (isCardChoice && (t.k === "play" || !a.skip)) {
+      this.cardChoices.push({
+        step: this.stepCount,
+        turn: before.t,
+        round: before.r,
+        side_id: h,
+        side: side[h],
+        task_kind: t.k,
+        window: t.window || null,
+        card_id: cardId || null,
+        card_title: cardId && C[cardId] ? C[cardId].title : null,
+        card_oc: cardId && C[cardId] ? C[cardId].oc ?? null : null,
+        card_side: cardId && C[cardId] ? C[cardId].side || null : null,
+        act: a.act || (t.k === "bid" ? "bid" : a.cancel ? "cancel" : "react"),
+        label: a.label,
+        target_id: toId || 0,
+        target: toId && N[toId] ? name(toId) : null,
+        hands_before: handsBefore,
+        hand_options: handOptions,
+        candidates: audit.candidates || [],
+        ai_method: audit.method || null,
+        ai_reason: audit.reason || null,
+        state_before: {
+          sw: { kmt: before.sw[1], ccp: before.sw[2] },
+          pol: before.pol,
+          inf: before.inf,
+          scores: { kmt: scBefore.val[1], ccp: scBefore.val[2] },
+        },
+        state_after: stateAfter,
+      });
+    }
+
     return stepRec;
   }
 
@@ -519,6 +593,7 @@ export class SimSession {
       provinces: { kmt: scNow.p[1], ccp: scNow.p[2], ija: scNow.p[3] },
       scores: { kmt: scNow.val[1], ccp: scNow.val[2] },
       stats: this.stats,
+      cardChoiceCount: this.cardChoices.length,
       end: s.end,
       lastStep,
       recentSteps: this.steps.slice(-24).reverse(),
@@ -546,6 +621,7 @@ export class SimSession {
     return {
       schema: "jiangshan-minxin-sim-v1",
       generated_at: this.generatedAt,
+      game_no: this.gameNo,
       meta: {
         scenario: this.sc,
         scenario_name: scenes[this.sc],
@@ -555,6 +631,7 @@ export class SimSession {
         ai_profile_label: SIM_PROFILES[this.profile].label,
         duration_ms: Math.round(performance.now() - this.startedAt),
         total_steps: this.stepCount,
+        total_card_choices: this.cardChoices.length,
         total_turns: s.t,
         aborted: this.aborted,
         error: this.error,
@@ -605,6 +682,7 @@ export class SimSession {
         third_party_cards_flipped: this.thirdPartyFlips,
         turn_snapshots: this.turnSnapshots,
       },
+      card_choices: this.cardChoices,
       battles: this.battles,
       steps: this.steps,
       replay: {
@@ -617,8 +695,230 @@ export class SimSession {
   }
 }
 
+export function compactGameSummary(report) {
+  const r = report.result;
+  const m = report.meta;
+  const st = report.summary;
+  // Compact per-card usage inside this single game for fast batch aggregation
+  const cardUse = [];
+  for (const cc of report.card_choices || []) {
+    if (!cc.card_id) continue;
+    cardUse.push({
+      id: cc.card_id,
+      side: cc.side_id,
+      act: cc.act,
+      event: cc.act === "event" || cc.task_kind === "react",
+    });
+  }
+  return {
+    game_no: report.game_no || 1,
+    seed: m.seed,
+    duration_ms: m.duration_ms,
+    total_turns: m.total_turns,
+    total_steps: m.total_steps,
+    total_card_choices: m.total_card_choices,
+    battles_total: st.battles.total,
+    overruns: st.battles.overruns,
+    generals_killed: st.battles.generals_killed,
+    generals_wounded: st.battles.generals_wounded,
+    completed: r.completed,
+    error: m.error,
+    winner_id: r.winner_id,
+    winner: r.winner,
+    reason: r.reason,
+    scores: r.scores,
+    final_sw: r.final_tracks.sw,
+    final_pol: r.final_tracks.pol,
+    final_inf: r.final_tracks.inf,
+    final_provinces: r.final_provinces.counts,
+    flags_planted: st.flags_planted,
+    armies_built: st.armies_built,
+    card_plays: st.card_plays,
+    card_use: cardUse,
+  };
+}
+
+export function aggregateBatch(summaries, meta = {}) {
+  const n = summaries.length;
+  const wins = { kmt: 0, ccp: 0, ija: 0, draw: 0 };
+  const winReasons = {};
+  let sumTurns = 0,
+    sumSteps = 0,
+    sumCardChoices = 0,
+    sumBattles = 0,
+    sumOverruns = 0,
+    sumKilled = 0,
+    sumWounded = 0,
+    sumKmtScore = 0,
+    sumCcpScore = 0,
+    errors = 0;
+  const sumFlags = { kmt: 0, ccp: 0, ija: 0, warlord: 0 };
+  const sumArmies = { kmt: 0, ccp: 0 };
+  const cardPlayTotals = { kmt: {}, ccp: {} };
+  const cardMap = new Map();
+
+  for (const g of summaries) {
+    if (g.error || !g.completed) errors++;
+    if (g.winner_id === 1) wins.kmt++;
+    else if (g.winner_id === 2) wins.ccp++;
+    else if (g.winner_id === 3) wins.ija++;
+    else wins.draw++;
+
+    const reasonKey = (g.reason || "未知").replace(/\s+\d+ 比 \d+.*$/, "");
+    winReasons[reasonKey] = (winReasons[reasonKey] || 0) + 1;
+
+    sumTurns += g.total_turns || 0;
+    sumSteps += g.total_steps || 0;
+    sumCardChoices += g.total_card_choices || 0;
+    sumBattles += g.battles_total || 0;
+    sumOverruns += g.overruns || 0;
+    sumKilled += g.generals_killed || 0;
+    sumWounded += g.generals_wounded || 0;
+    sumKmtScore += g.scores?.kmt || 0;
+    sumCcpScore += g.scores?.ccp || 0;
+    for (const k of ["kmt", "ccp", "ija", "warlord"]) sumFlags[k] += g.flags_planted?.[k] || 0;
+    for (const k of ["kmt", "ccp"]) {
+      sumArmies[k] += g.armies_built?.[k] || 0;
+      for (const [act, cnt] of Object.entries(g.card_plays?.[k] || {})) {
+        cardPlayTotals[k][act] = (cardPlayTotals[k][act] || 0) + cnt;
+      }
+    }
+    for (const u of g.card_use || []) {
+      let c = cardMap.get(u.id);
+      if (!c) {
+        c = {
+          card_id: u.id,
+          title: C[u.id]?.title || u.id,
+          plays: 0,
+          as_event: 0,
+          as_oc: 0,
+          event_wins: 0,
+          by_kmt: 0,
+          by_ccp: 0,
+        };
+        cardMap.set(u.id, c);
+      }
+      c.plays++;
+      if (u.side === 1) c.by_kmt++;
+      else if (u.side === 2) c.by_ccp++;
+      if (u.event) {
+        c.as_event++;
+        if (g.winner_id === u.side) c.event_wins++;
+      } else {
+        c.as_oc++;
+      }
+    }
+  }
+
+  const r1 = (v) => (n ? Math.round((v / n) * 10) / 10 : 0);
+  const pct = (v) => (n ? Math.round((v / n) * 1000) / 10 : 0);
+  const cardStats = [...cardMap.values()]
+    .map((c) => ({
+      ...c,
+      event_win_rate: c.as_event ? Math.round((c.event_wins / c.as_event) * 1000) / 10 : null,
+    }))
+    .sort((a, b) => b.as_event - a.as_event || b.plays - a.plays);
+
+  return {
+    meta: {
+      scenario: meta.sc,
+      scenario_name: scenes[meta.sc],
+      years: years[meta.sc],
+      target_games: meta.targetGames || n,
+      completed_games: n,
+      base_seed: meta.baseSeed || null,
+      ai_profile: meta.profile || "fast",
+      ai_profile_label: SIM_PROFILES[meta.profile || "fast"].label,
+      duration_ms: meta.durationMs || 0,
+      aborted: !!meta.aborted,
+      errors,
+      total_steps_all_games: sumSteps,
+      total_card_choices_all_games: sumCardChoices,
+      total_battles_all_games: sumBattles,
+    },
+    aggregate: {
+      wins,
+      win_rates: {
+        kmt: pct(wins.kmt),
+        ccp: pct(wins.ccp),
+        ija: pct(wins.ija),
+        draw: pct(wins.draw),
+      },
+      win_reasons: winReasons,
+      avg_turns: r1(sumTurns),
+      avg_steps: r1(sumSteps),
+      avg_card_choices: r1(sumCardChoices),
+      avg_battles: r1(sumBattles),
+      total_overruns: sumOverruns,
+      total_generals_killed: sumKilled,
+      total_generals_wounded: sumWounded,
+      avg_scores: { kmt: r1(sumKmtScore), ccp: r1(sumCcpScore) },
+      avg_flags_planted: {
+        kmt: r1(sumFlags.kmt),
+        ccp: r1(sumFlags.ccp),
+        ija: r1(sumFlags.ija),
+        warlord: r1(sumFlags.warlord),
+      },
+      avg_armies_built: { kmt: r1(sumArmies.kmt), ccp: r1(sumArmies.ccp) },
+      card_play_totals: cardPlayTotals,
+      card_stats: cardStats,
+    },
+  };
+}
+
+// Build streaming Blob chunks for 10/30/100 full games without allocating a single monolithic string.
+export function buildBatchJsonChunks(summaries, gameJsonStrings, meta = {}) {
+  const { meta: batchMeta, aggregate } = aggregateBatch(summaries, meta);
+  const header = {
+    schema: "jiangshan-minxin-batch-sim-v1",
+    generated_at: new Date().toISOString(),
+    meta: batchMeta,
+    aggregate,
+  };
+  const headStr = JSON.stringify(header);
+  const chunks = [headStr.slice(0, -1), ',"games":['];
+  for (let i = 0; i < gameJsonStrings.length; i++) {
+    if (i > 0) chunks.push(",");
+    chunks.push(gameJsonStrings[i]);
+  }
+  chunks.push("]}");
+  return chunks;
+}
+
 export function runQuickSimulation(opts = {}) {
   const sim = new SimSession(opts);
   while (!sim.done) sim.stepOne();
   return { report: sim.buildReport(), state: sim.s, progress: sim.briefProgress() };
+}
+
+export function runBatchSimulation({ sc = 1, count = 10, baseSeed = null, profile = "fast" } = {}) {
+  const seed0 = Number.isInteger(baseSeed) ? baseSeed >>> 0 : (Math.random() * 2 ** 31) >>> 0;
+  const t0 = performance.now();
+  const games = [];
+  const summaries = [];
+  for (let i = 0; i < count; i++) {
+    const { report } = runQuickSimulation({
+      sc,
+      seed: (seed0 + i) >>> 0,
+      profile,
+      gameNo: i + 1,
+    });
+    games.push(report);
+    summaries.push(compactGameSummary(report));
+  }
+  const durationMs = Math.round(performance.now() - t0);
+  const { meta, aggregate } = aggregateBatch(summaries, {
+    sc,
+    targetGames: count,
+    baseSeed: seed0,
+    profile,
+    durationMs,
+  });
+  return {
+    schema: "jiangshan-minxin-batch-sim-v1",
+    generated_at: new Date().toISOString(),
+    meta,
+    aggregate,
+    games,
+  };
 }

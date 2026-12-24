@@ -1404,17 +1404,63 @@ function rolloutKmt(world, act, maxSteps, includeReply = false) {
   return includeReply && vAfterKmt !== null ? vAfterKmt * 0.65 + vEnd * 0.35 : vEnd;
 }
 
-export function chooseAIAction(s, ms = 0, progress) {
+function recordAudit(audit, list, chosen, method, scoreKey = "v") {
+  if (!audit) return;
+  const sorted = [...list].sort((a, b) => (b[scoreKey] ?? b.v ?? -Infinity) - (a[scoreKey] ?? a.v ?? -Infinity));
+  const round2 = (x) => (Number.isFinite(x) ? Math.round(x * 100) / 100 : null);
+  audit.method = method;
+  audit.candidates = sorted.slice(0, 8).map((row) => ({
+    index: row.a.index,
+    label: row.a.label,
+    act: row.a.act || null,
+    cmd: row.a.cmd || null,
+    card_id: row.a.id || null,
+    target: row.a.j || row.a.i || 0,
+    raw: round2(row.v),
+    score: round2(row[scoreKey] ?? row.v),
+    selected: row.a.index === chosen.index,
+  }));
+  if (sorted.length <= 1) audit.reason = "唯一合法選項";
+  else {
+    const top = sorted.find((r) => r.a.index === chosen.index) || sorted[0];
+    const runner = sorted.find((r) => r.a.index !== chosen.index);
+    const s0 = top[scoreKey] ?? top.v;
+    const s1 = runner ? runner[scoreKey] ?? runner.v : NaN;
+    const margin = Number.isFinite(s0) && Number.isFinite(s1) ? (s0 - s1).toFixed(2) : null;
+    audit.reason = method + (margin !== null ? " 評分最高（領先次選 " + margin + "）" : " 評分最高");
+  }
+}
+
+export function chooseAIAction(s, ms = 0, progress, audit = null) {
   let h = s.q[0].h,
     r = (s.serial * 521 + 101 * h + s.t * 659 + s.sc * 7) >>> 0,
     random = () => (r = (Math.imul(r, 1664525) + 1013904223) >>> 0) / 4294967296;
   if (s.q[0]?.kind == "ijaFork") {
     let opts = legalActions(s);
-    return opts[Math.floor(random() * opts.length)];
+    let picked = opts[Math.floor(random() * opts.length)];
+    if (audit) {
+      audit.method = "random_fork";
+      audit.candidates = opts.map((a) => ({
+        index: a.index,
+        label: a.label,
+        act: null,
+        cmd: null,
+        card_id: null,
+        target: a.v || a.i || 0,
+        raw: null,
+        score: null,
+        selected: a.index === picked.index,
+      }));
+      audit.reason = "日軍交錯分叉路口依規則隨機擇路";
+    }
+    return picked;
   }
   let view = s.sim ? s : getPlayerView(s, h),
     rows = ranked(view, random, ms ? 0 : h == 1 ? 0.02 : 0.4);
-  if (rows.length == 1) return rows[0].a;
+  if (rows.length == 1) {
+    recordAudit(audit, rows, rows[0].a, "forced", "v");
+    return rows[0].a;
+  }
 
   // Common-Random-Numbers (CRN) full-battle-resolving lookahead for KMT even in ms == 0 mode!
   if (!ms) {
@@ -1443,11 +1489,13 @@ export function chooseAIAction(s, ms = 0, progress) {
             sum += rolloutKmt(worlds[rep], row.a, checkReply && ci < 4 ? 22 : maxSteps, checkReply && ci < 4) - base;
           }
           let scVal = sum / reps + row.v * 0.28;
+          row.score = scVal;
           if (scVal > bestV) {
             bestV = scVal;
             bestA = row.a;
           }
         }
+        recordAudit(audit, cands, bestA, "CRN前瞻", "score");
         return bestA;
       }
       if (qk == "march" && view.q[0].mp >= 1) {
@@ -1461,14 +1509,17 @@ export function chooseAIAction(s, ms = 0, progress) {
           let sum = 0;
           for (let rep = 0; rep < reps; rep++) sum += rolloutKmt(worlds[rep], row.a, 12, false) - base;
           let scVal = sum / reps + row.v * 0.25;
+          row.score = scVal;
           if (scVal > bestV) {
             bestV = scVal;
             bestA = row.a;
           }
         }
+        recordAudit(audit, cands, bestA, "CRN行軍", "score");
         return bestA;
       }
     }
+    recordAudit(audit, rows, rows[0].a, "直覺評分", "v");
     return rows[0].a;
   }
 
@@ -1509,6 +1560,7 @@ export function chooseAIAction(s, ms = 0, progress) {
         choices = choices.slice(0, Math.max(4, Math.ceil(choices.length * 0.7)));
       progress?.(best.index, n);
     } while (performance.now() < deadline && bestScore < 99000);
+    recordAudit(audit, choices, best, "CRN-MCTS", "score");
     return best;
   }
 
@@ -1545,5 +1597,6 @@ export function chooseAIAction(s, ms = 0, progress) {
       choices = choices.slice(0, Math.max(5, Math.ceil(choices.length * 0.75)));
     progress?.(best.index, n);
   } while (performance.now() < deadline && bestScore < 99000);
+  recordAudit(audit, choices, best, "MCTS", "score");
   return best;
 }

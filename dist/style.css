@@ -3652,3 +3652,138 @@ dialog {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+
+/* ===== Batch Multi-Game Simulation Controls & Tug-of-War Meter ===== */
+.sim-count-btns {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  flex: 1;
+  min-width: 240px;
+}
+.sim-count-btns button {
+  padding: 8px 6px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #dde3d7;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.sim-count-btns button b {
+  font-size: 14.5px;
+}
+.sim-count-btns button small {
+  font-size: 11px;
+  opacity: 0.78;
+}
+.sim-count-btns button.sel {
+  background: #35433c;
+  color: var(--gold);
+  border-color: var(--gold);
+}
+.sim-meter-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+}
+.sim-seats {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sim-seat {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.sim-seat span {
+  font-size: 12px;
+  color: #d5e2db;
+  display: inline-flex;
+  align-items: center;
+}
+.sim-seat b {
+  font-size: 18px;
+  color: #fff6dc;
+  line-height: 1.1;
+}
+.sim-seat.kmt b {
+  color: #8cc2f5;
+}
+.sim-seat.ccp b {
+  color: #ff9c8e;
+}
+.sim-seat.ija b {
+  color: #f3c867;
+}
+.sim-seat small {
+  font-size: 11.5px;
+  color: #b4c6be;
+}
+.sim-tug {
+  display: flex;
+  height: 11px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.12);
+}
+.sim-tug.empty i {
+  opacity: 0.35;
+}
+.sim-tug i {
+  display: block;
+  height: 100%;
+  transition: width 0.25s ease;
+}
+.sim-tug .seg-kmt {
+  background: linear-gradient(90deg, #2d66a3, #5293d6);
+}
+.sim-tug .seg-ccp {
+  background: linear-gradient(90deg, #cf4e3a, #a42d1d);
+}
+.sim-tug .seg-ija {
+  background: #c79428;
+}
+.sim-tug .seg-draw {
+  background: #7e8a84;
+}
+.sim-draw-note {
+  text-align: center;
+  font-size: 11.5px;
+  color: #b7c8c0;
+}
+.sim-reason-row {
+  padding: 7px 9px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 12.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.sim-step-item.active-game {
+  border-color: var(--gold);
+  background: rgba(212, 175, 102, 0.14);
+}
+.sim-game-acts {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.sim-game-acts button {
+  flex: 1;
+  padding: 4px 6px;
+  font-size: 11.5px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #e6efe9;
+}
