@@ -692,16 +692,27 @@ dialog::backdrop {
 .node .army-marker .army-xxxx {
   font-size: 20px;
   font-weight: 900;
-  fill: #ffe28a;
+  fill: #241d15;
   letter-spacing: 1px;
 }
 .node .army-marker .army-title {
-  font-size: 22px;
+  font-size: 21px;
   font-weight: 900;
   fill: #fffaf0;
 }
 .node .army-marker {
   filter: drop-shadow(0 4px 6px rgba(16, 12, 8, 0.35));
+}
+.node .single-sp .count {
+  font-size: 46px;
+  font-weight: 900;
+  fill: #fffaf0;
+}
+.node .sp-pill {
+  filter: drop-shadow(0 2px 4px rgba(16, 12, 8, 0.34));
+}
+.node .multi-gen {
+  filter: drop-shadow(0 2px 4px rgba(12, 10, 8, 0.45));
 }
 .node .flag {
   font-size: 29px;
@@ -873,6 +884,188 @@ dialog::backdrop {
   padding-bottom: 12px;
   border-bottom: 1px solid var(--line);
   margin-bottom: 10px;
+}
+.dt-sup.ok {
+  color: #8ee0a8;
+}
+.dt-sup.oos {
+  color: #ff9c8e;
+}
+.dt-army-card,
+.dt-leader-card {
+  margin: 8px 0 6px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  background: rgba(255, 250, 238, 0.06);
+  border: 1px solid rgba(255, 232, 178, 0.22);
+}
+.dt-army-card {
+  border-left: 4px solid var(--ac, #2b67b2);
+  background: linear-gradient(180deg, rgba(255, 250, 238, 0.09), rgba(18, 28, 24, 0.22));
+}
+.dt-army-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.dt-xxxx {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: var(--ac, #1d4f8c);
+  color: #ffe79e;
+  border: 1.5px solid #ffebb3;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 1.2px;
+  flex: none;
+}
+.dt-army-title strong {
+  display: block;
+  font-size: 15px;
+  color: #fff6df;
+  line-height: 1.2;
+}
+.dt-army-title small {
+  display: block;
+  font-size: 11.5px;
+  color: #d6cdb8;
+}
+.dt-army-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 7px;
+}
+.dt-army-status span {
+  font-size: 11.5px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: rgba(255, 246, 224, 0.1);
+  color: #f3e8ce;
+}
+.dt-sec-lbl {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #e6cfa0;
+  margin: 7px 0 4px;
+  letter-spacing: 0.4px;
+}
+.dt-gen-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dt-gen {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  text-align: left;
+  padding: 5px 7px !important;
+  border-radius: 7px;
+  background: rgba(255, 250, 238, 0.07);
+  border: 1px solid rgba(255, 236, 190, 0.22);
+}
+.dt-gen.chief {
+  background: rgba(246, 206, 108, 0.14);
+  border-color: rgba(255, 218, 122, 0.55);
+}
+.dt-gen:hover {
+  background: rgba(255, 245, 214, 0.18);
+}
+.dt-portrait {
+  width: 58px;
+  height: 58px;
+  object-fit: cover;
+  border-radius: 5px;
+  flex: none;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+}
+.dt-gen.chief .dt-portrait {
+  width: 66px;
+  height: 66px;
+}
+.dt-ginfo {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.dt-role {
+  display: inline-block;
+  width: fit-content;
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #efe5ce;
+}
+.dt-role.chief {
+  background: #d9a432;
+  color: #211606;
+}
+.dt-ginfo b {
+  font-size: 14px;
+  color: #fffaf0;
+}
+.dt-ginfo small {
+  font-size: 11.5px;
+  color: #dfd4bc;
+}
+.dt-empty-sub {
+  font-size: 12px;
+  color: #b7b1a1;
+  padding: 2px 0;
+}
+.dt-forces {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px;
+}
+.dt-total {
+  font-size: 13px;
+  font-weight: 900;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: #f2e4c2;
+  color: #261d12;
+}
+.dt-sp {
+  font-size: 12px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 6px;
+  color: #fffaf0;
+  border: 1.5px solid rgba(255, 248, 226, 0.7);
+}
+.dt-sp.dt-elite {
+  background: #b87a14;
+  border-color: #fff0be;
+}
+.dt-unled {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.dt-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 7px;
+}
+.dt-tags span {
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(255, 250, 236, 0.09);
+  color: #d7ceba;
 }
 .detail .tools {
   flex-wrap: wrap;

@@ -558,7 +558,10 @@ function bindMap() {
       const jump = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-jump]");
       if (jump) {
         const jid = +jump.dataset.jump;
-        if (jid) focus(jid);
+        if (jid) {
+          focus(jid);
+          select(jid);
+        }
         return;
       }
       const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-city]");
@@ -644,47 +647,89 @@ function armyMeta(sc, h, aid) {
     tint: "#e6e8ea",
   };
 }
+function troopParts(b) {
+  const parts = [];
+  if (b.n) {
+    if (b.s === 1) parts.push({ short: "藍", label: "中央軍", n: b.n, fill: "#1d4f8c", stroke: "#dceeff" });
+    else if (b.s === 2) parts.push({ short: "紅", label: "紅軍", n: b.n, fill: "#b02622", stroke: "#ffe0da" });
+    else parts.push({ short: "日", label: "日軍", n: b.n, fill: "#a66c12", stroke: "#fff0bf" });
+  }
+  if (b.g) {
+    if (b.s === 5) parts.push({ short: "降", label: "受降軍", n: b.g, fill: "#71665d", stroke: "#efe7dc" });
+    else parts.push({ short: "灰", label: "地方灰軍", n: b.g, fill: "#525a62", stroke: "#e4e8ec" });
+  }
+  if (b.u) parts.push({ short: "游", label: "游擊隊", n: b.u, fill: "#cc5f14", stroke: "#ffe1bd" });
+  return parts;
+}
+function troopBadgesSvg(b, total) {
+  const parts = troopParts(b);
+  if (parts.length <= 1) {
+    const p = parts[0] || { fill: "#525a62", stroke: "#f3ecd8" };
+    return `<g class="total single-sp" transform="translate(57 -22)">
+      <circle r="34" fill="${p.fill}" stroke="${p.stroke}" stroke-width="4"/>
+      <text class="count" y="15" ${total > 9 ? 'textLength="48" lengthAdjust="spacingAndGlyphs"' : ""}>${total}</text>
+    </g>`;
+  }
+  const shown = parts.slice(0, 2);
+  const ys = [-48, -4];
+  return shown
+    .map(
+      (p, idx) => `<g class="sp-pill" transform="translate(57 ${ys[idx]})">
+        <rect x="-37" y="-19" width="74" height="38" rx="19" fill="${p.fill}" stroke="${p.stroke}" stroke-width="3"/>
+        <text y="9" font-size="24" font-weight="900" fill="#fffaf0">${p.short}${p.n}</text>
+      </g>`,
+    )
+    .join("");
+}
 function counterNode(i, g) {
   const b = s.b[i],
     n = sp(s, i),
-    [tile, unit] = unitCounter(b);
-  const title = g ? L[g].name : unit;
-  const gf = g ? face(s, g) : null;
-  const len = Array.from(title).length;
-  // Deployed Army on map: render full physical XXXX Army Marker Counter!
+    [tile] = unitCounter(b);
+  const spSvg = troopBadgesSvg(b, n);
+  // 1. Deployed Army: Pure physical XXXX Army Marker Counter (left) + Troop Strength (right)!
   if (b.a > 0) {
     const am = armyMeta(s.sc, b.s, b.a);
-    const art = g
-      ? `<image class="commander" x="-88" y="-56" width="84" height="94" preserveAspectRatio="xMidYMin slice" href="${portrait(g, s.flip[g])}"/>`
-      : `<use class="troops" x="-88" y="-56" width="84" height="94" href="#unit-${tile}"/>`;
+    const kindLbl = b.s === 3 ? "方面軍" : "軍團";
+    const botTxt = b.e > 0 ? (b.e === 1 ? "★精銳" : "精銳耗") : kindLbl;
     return `<g class="force army-marker">
-      <rect x="-96" y="-96" width="192" height="139" rx="10" fill="${am.tint}" stroke="${am.fill}" stroke-width="6"/>
-      <rect x="-94" y="-94" width="188" height="33" rx="6" fill="${am.fill}"/>
-      <text class="army-xxxx" x="-61" y="-71">XXXX</text>
-      <text class="army-title" x="28" y="-71" ${am.name.length > 4 ? 'textLength="114" lengthAdjust="spacingAndGlyphs"' : ""}>${am.name}</text>
-      ${b.l.length > 1 ? '<rect class="stack-edge" x="-92" y="-56" width="84" height="94" rx="5"/>' : ""}
-      ${art}
-      ${b.e > 0 ? `<rect x="-88" y="-56" width="24" height="22" rx="4" fill="${b.e === 1 ? "#e6a817" : "#6c5d49"}" stroke="#fff4d0" stroke-width="1.5"/><text x="-76" y="-40" font-size="15" font-weight="900" fill="#231704" text-anchor="middle">精</text>` : ""}
-      <g class="total" transform="translate(49 -31)">
-        <rect x="-32" y="-26" width="64" height="52" rx="26"/>
-        <text class="count" y="12" ${n > 9 ? 'textLength="46" lengthAdjust="spacingAndGlyphs"' : ""}>${n}</text>
-      </g>
-      <text class="caption" x="49" y="${gf ? "14" : "26"}" ${len > 2 ? 'textLength="76" lengthAdjust="spacingAndGlyphs"' : ""}>${title}</text>
-      ${gf ? `<rect class="gstat-bg" x="8" y="19" width="82" height="21" rx="5"/><text class="gstat" x="49" y="35">★${gf.S} ${gf.AD}</text>` : ""}
+      <rect x="-94" y="-74" width="110" height="110" rx="10" fill="${am.tint}" stroke="${am.fill}" stroke-width="5.5"/>
+      <rect x="-92" y="-72" width="106" height="31" rx="6" fill="${am.fill}"/>
+      <text class="army-title" x="-39" y="-50" ${am.name.length > 4 ? 'textLength="94" lengthAdjust="spacingAndGlyphs"' : ""}>${am.name}</text>
+      <text class="army-xxxx" x="-39" y="-17">X X X X</text>
+      <rect x="-85" y="-1" width="92" height="26" rx="6" fill="${am.dark}"/>
+      <text x="-39" y="18" font-size="18" font-weight="900" fill="#ffe79e">${botTxt}</text>
+      ${spSvg}
     </g>`;
   }
-  const art = g
-    ? `<image class="commander" x="-92" y="-70" width="106" height="106" href="${portrait(g, s.flip[g])}"/>`
-    : `<use class="troops" x="-90" y="-68" width="104" height="104" href="#unit-${tile}"/>`;
+  // 2. Non-Army with Commander(s): Leader Counter (fanned stack + clean N將 badge below SP) + Troop Strength only!
+  if (g) {
+    const multi = b.l.length > 1;
+    const secondG = multi ? b.l.find((x) => x !== g) : null;
+    return `<g class="force">
+      ${
+        multi
+          ? `<rect class="stack-edge" x="-99" y="-79" width="110" height="110" rx="7"/>
+             ${secondG ? `<image class="commander-back" x="-97" y="-77" width="106" height="106" opacity="0.6" href="${portrait(secondG, s.flip[secondG])}"/>` : ""}
+             <rect class="stack-edge" x="-95" y="-76" width="110" height="110" rx="7"/>`
+          : ""
+      }
+      <image class="commander" x="-92" y="-73" width="110" height="110" href="${portrait(g, s.flip[g])}"/>
+      ${b.e > 0 ? `<rect x="-92" y="-73" width="26" height="24" rx="5" fill="${b.e === 1 ? "#e6a817" : "#6c5d49"}" stroke="#fff4d0" stroke-width="2"/><text x="-79" y="-55" font-size="16" font-weight="900" fill="#231704">精</text>` : ""}
+      ${spSvg}
+      ${
+        multi
+          ? `<g class="multi-gen" transform="translate(57 30)">
+              <rect x="-28" y="-13" width="56" height="26" rx="13" fill="#1e2420" stroke="#ffd86b" stroke-width="2.5"/>
+              <text y="7" font-size="18" font-weight="900" fill="#ffe282">${b.l.length}將</text>
+            </g>`
+          : ""
+      }
+    </g>`;
+  }
+  // 3. Unled Troops: Soldier Silhouette Counter + Troop Strength only!
   return `<g class="force">
-    ${b.l.length > 1 ? '<rect class="stack-edge" x="-98" y="-70" width="100" height="106" rx="6"/><rect class="stack-edge" x="-95" y="-70" width="100" height="106" rx="5"/>' : ""}
-    ${art}
-    <text class="caption" x="56" y="${gf ? "14" : "29"}" ${len > 2 ? 'textLength="78" lengthAdjust="spacingAndGlyphs"' : ""}>${title}</text>
-    ${gf ? `<rect class="gstat-bg" x="18" y="19" width="76" height="24" rx="5"/><text class="gstat" x="56" y="37">★${gf.S} ${gf.AD}</text>` : ""}
-    <g class="total" transform="translate(57 -39)">
-      <rect x="-34" y="-31" width="68" height="62" rx="31"/>
-      <text class="count" y="14" ${n > 9 ? 'textLength="50" lengthAdjust="spacingAndGlyphs"' : ""}>${n}</text>
-    </g>
+    <use class="troops" x="-92" y="-73" width="110" height="110" href="#unit-${tile}"/>
+    ${spSvg}
   </g>`;
 }
 // The printed "1" belongs to the individual piece, not to a whole stack.
@@ -1543,11 +1588,11 @@ function showCityPeek(i) {
   else if (n.resource_value >= 2) pills.push(`<span class="cp-pill">資源 ${n.resource_value}</span>`);
 
   const troops = [];
-  if (b.a) troops.push(b.s == 3 ? `第 ${b.a} 方面軍` : `第 ${b.a} 兵團`);
+  if (b.a) troops.push(armyMeta(s.sc, b.s, b.a).name + "（XXXX）");
   if (b.n) troops.push(`${b.s == 3 ? "日軍" : b.s == 2 ? "紅軍" : "中央軍"} ${b.n}`);
-  if (b.g) troops.push(`${b.s == 5 ? "受降軍" : "地方軍"} ${b.g}`);
+  if (b.g) troops.push(`${b.s == 5 ? "受降軍" : "地方灰軍"} ${b.g}`);
   if (b.u) troops.push(`游擊隊 ${b.u}`);
-  if (b.e) troops.push(b.e > 0 ? "精銳" : "精銳耗損");
+  if (b.e) troops.push(b.e > 0 ? "精銳 +1" : "精銳耗損");
 
   const leaders = g
     ? [g, ...b.l.filter((id) => id !== g)]
@@ -1573,7 +1618,7 @@ function showCityPeek(i) {
     `<span class="cp-sup ${sup ? "ok" : "oos"}">${sup ? "補給正常" : "斷補"}</span></div>` +
     `<div class="cp-acts">${btn("zoomCity:" + i, "放大", "cp-zoom", "放大檢視此地")}${btn("hidePeek", "×", "cp-close", "關閉")}</div></div>` +
     (pills.length ? `<div class="cp-pills">${pills.join("")}</div>` : "") +
-    `<div class="cp-force">${total ? `<b>${side[b.s || h]} 總兵力 ${total} SP</b>` + (troops.length ? `<span>${troops.join(" · ")}</span>` : "") : `<span class="muted">${h ? side[h] + "控制 · " : "無駐軍 · "}目前無兵力</span>`}</div>` +
+    `<div class="cp-force">${total ? `<b>${side[b.s || h]} 總兵力 ${total} 兵力</b>` + (troops.length ? `<span>${troops.join(" · ")}</span>` : "") : `<span class="muted">${h ? side[h] + "控制 · " : "無駐軍 · "}目前無兵力</span>`}</div>` +
     (leaders ? `<div class="cp-gens">${leaders}</div>` : "") +
     (legalHere.length && mobile.matches
       ? `<div class="cp-footer">${btn("openCityActions", "查看此地可執行行動（" + legalHere.length + "）", "primary wide")}</div>`
@@ -1695,59 +1740,109 @@ function detail(i) {
   let b = s.b[i],
     n = N[i],
     h = pc(s, i),
-    g = E.boss(s, b);
+    g = E.boss(s, b),
+    total = sp(s, i),
+    parts = troopParts(b),
+    sup = supply(s, h || turn()).has(i);
+
+  const leaderCardHtml = (id, roleLabel, isChief = false) => {
+    const gf = face(s, id);
+    return btn(
+      "general:" + id,
+      `<img class="dt-portrait" src="${portrait(id, s.flip[id])}" alt="${L[id].name}">` +
+        `<div class="dt-ginfo"><span class="dt-role${isChief ? " chief" : ""}">${roleLabel}</span>` +
+        `<b>${L[id].name}</b><small>★${gf.S} · 資${gf.P} · ${gf.AD}${gf.tag ? " · [" + gf.tag + "]" : ""}</small></div>`,
+      "dt-gen" + (isChief ? " chief" : ""),
+      "查看 " + L[id].name + " 詳情",
+    );
+  };
+
+  const forceChipsHtml = total
+    ? `<div class="dt-forces"><span class="dt-total">總兵力 ${total}</span>` +
+      parts
+        .map(
+          (p) =>
+            `<span class="dt-sp" style="background:${p.fill};border-color:${p.stroke}">${p.label} ${p.n}</span>`,
+        )
+        .join("") +
+      (b.e ? `<span class="dt-sp dt-elite">${b.e > 0 ? "★ 精銳 +1" : "精銳耗損"}</span>` : "") +
+      `</div>`
+    : `<p class="muted">目前無駐軍兵力</p>`;
+
+  let unitBlock = "";
+  if (b.a > 0) {
+    // Deployed Army Status Card: Army Badge + Status + Commander Counter + Subordinate Counters + Troops!
+    const am = armyMeta(s.sc, b.s, b.a);
+    const maxCap = b.s === 3 ? 12 : b.s === 4 ? 10 : s.sc === 3 ? 15 : b.s === 1 ? 12 : 10;
+    const attrTxt = total <= 2 ? "無損" : total <= 6 ? "行軍損1" : "行軍損2";
+    const subs = b.l.filter((x) => x !== g);
+    const chiefRole = b.s === 3 ? "司令官" : b.s === 4 ? "軍閥統帥" : "兵團主官";
+    unitBlock =
+      `<div class="dt-army-card" style="--ac:${am.fill};--ad:${am.dark};--at:${am.tint}">` +
+      `<div class="dt-army-head">` +
+      `<span class="dt-xxxx">XXXX</span>` +
+      `<div class="dt-army-title"><strong>${am.name}</strong><small>編制上限 ${maxCap} 兵 · 6 移動力 · ${attrTxt}</small></div>` +
+      `</div>` +
+      `<div class="dt-army-status">` +
+      `<span>狀態：已成軍部署</span>` +
+      `<span>副將：${subs.length} / 2${subs.length ? "（修正支援＋擋刀）" : ""}</span>` +
+      (b.e ? `<span>精銳：${b.e > 0 ? "完好（+1 修正）" : "耗損面"}</span>` : "") +
+      `</div>` +
+      (g ? `<div class="dt-sec-lbl">主將算子</div><div class="dt-gen-grid">${leaderCardHtml(g, chiefRole, true)}</div>` : "") +
+      `<div class="dt-sec-lbl">副官算子${subs.length ? "（" + subs.length + "）" : ""}</div>` +
+      (subs.length
+        ? `<div class="dt-gen-grid">${subs.map((sid) => leaderCardHtml(sid, "副將", false)).join("")}</div>`
+        : `<div class="dt-empty-sub">尚無配屬副將</div>`) +
+      `<div class="dt-sec-lbl">軍團兵力</div>` +
+      forceChipsHtml +
+      `</div>`;
+  } else if (g) {
+    // Non-Army Commander(s): Leader Counter(s) + Troops!
+    const isLight = ["游", "騎"].includes(face(s, g).P);
+    const formNote = isLight ? "騎兵／游擊縱隊（上限 3 兵 · 10 移動力）" : "軍級縱隊（上限 6 兵 · 8 移動力）";
+    const others = b.l.filter((x) => x !== g);
+    unitBlock =
+      `<div class="dt-leader-card">` +
+      `<div class="dt-sec-lbl">${formNote}</div>` +
+      `<div class="dt-gen-grid">` +
+      leaderCardHtml(g, others.length ? "資深指揮官" : "指揮官", true) +
+      others.map((oid) => leaderCardHtml(oid, "同駐將領", false)).join("") +
+      `</div>` +
+      `<div class="dt-sec-lbl">駐軍兵力</div>` +
+      forceChipsHtml +
+      `</div>`;
+  } else if (total > 0) {
+    const [tile, uname] = unitCounter(b);
+    unitBlock =
+      `<div class="dt-leader-card">` +
+      `<div class="dt-sec-lbl">無將領編制（${b.u && !b.n && !b.g ? "游擊隊 · 7 移動力" : "師級 · 上限 3 兵 · 5 移動力"}）</div>` +
+      `<div class="dt-unled"><img class="dt-portrait" src="art/a1/unit-${tile}.webp" alt="${uname}">${forceChipsHtml}</div>` +
+      `</div>`;
+  } else {
+    unitBlock = forceChipsHtml;
+  }
+
+  const tags = [
+    s.f[i] ? side[s.f[i]] + "插旗" : "",
+    s.fort[i] ? (s.fort[i] >= 2 ? "堅固要塞 +2" : "野戰工事 +1") : "",
+    s.spy[i] ? "地下黨潛伏" : "",
+    s.fleet == i ? "沿海艦隊駐泊" : "",
+    n.airport ? "機場" : "",
+    n.port ? "海港" : "",
+    n.yangtze_port ? "江港" : "",
+    n.base_area ? "根據地" : "",
+    n.rail_hub ? "鐵路樞紐" : "",
+  ].filter(Boolean);
+
   return (
-    '<section class="detail"><div class="between"><h3>' +
-    n.name +
-    "</h3><span>" +
-    lab(h) +
-    "</span></div><small>" +
-    P[area(i)].code +
-    "　" +
-    n.theater +
-    "　" +
-    { city: "城市", rural: "農村", plain: "平原", forest: "森林", island: "海島", mountain: "高山" }[
-      n.terrain
-    ] +
-    "　" +
-    (supply(s, h || turn()).has(i) ? "補給正常" : "斷補") +
-    "</small><p>" +
-    (sp(s, i) ? "<b>總兵力 " + sp(s, i) + "</b>　" : "") +
-    (b.a ? (b.s == 3 ? "第 " + b.a + " 方面軍　" : "第 " + b.a + " 兵團　") : "") +
-    (b.n ? b.n + " 正規　" : "") +
-    (b.g ? b.g + " 灰軍　" : "") +
-    (b.u ? b.u + " 游擊　" : "") +
-    (b.e ? (b.e > 0 ? "精銳" : "精銳耗損") : "") +
-    (s.fort[i] ? " 工事 +" + s.fort[i] : "") +
-    (s.spy[i] ? " 地下黨" : "") +
-    "</p>" +
-    stackArt(i) +
-    (g
-      ? '<div class="tools">' +
-        [g, ...b.l.filter((x) => x != g)]
-          .map((id) => btn("general:" + id, '<img class="portrait" src="' + portrait(id, s.flip[id]) + '">'))
-          .join("") +
-        "</div><small>主官 " +
-        L[g].name +
-        "　★" +
-        face(s, g).S +
-        "　攻防 " +
-        face(s, g).AD +
-        "　" +
-        face(s, g).tag +
-        "</small>"
-      : "") +
-    "<div><small>" +
-    [
-      n.airport ? "機場" : "",
-      n.port ? "海港" : "",
-      n.yangtze_port ? "江港" : "",
-      n.base_area ? "根據地" : "",
-      n.rail_hub ? "鐵路" : "",
-    ]
-      .filter(Boolean)
-      .join("　") +
-    "</small></div></section>"
+    `<section class="detail">` +
+    `<div class="between"><h3>${n.name}</h3><span>${lab(h)}</span></div>` +
+    `<small>${P[area(i)].code}　${n.theater}　${
+      { city: "城市", rural: "農村", plain: "平原", forest: "森林", island: "海島", mountain: "高山" }[n.terrain]
+    }　<b class="dt-sup ${sup ? "ok" : "oos"}">${sup ? "補給正常" : "斷補"}</b></small>` +
+    unitBlock +
+    (tags.length ? `<div class="dt-tags">${tags.map((t) => `<span>${t}</span>`).join("")}</div>` : "") +
+    `</section>`
   );
 }
 function cardOption(id) {
@@ -1832,7 +1927,7 @@ function controls() {
           .join("") +
         "</div>";
       if (!gr.length) text += "<p>已宣告大戰役，請打出搶先手的牌。</p>";
-      return text;
+      return text + sel;
     }
     text += '<p class="hint">' + acts[filter] + " · 點地圖或從下方選擇</p>";
   }
@@ -1882,11 +1977,11 @@ function controls() {
   if (["leader", "redeploy"].includes(t.k) && !origin) {
     let seen = [...new Set(a.map(dest))];
     return (
+      sel +
       text +
       '<div class="list">' +
       seen.map((i) => btn("node:" + i, name(i) + "　" + sp(s, i) + " 兵力")).join("") +
-      "</div>" +
-      sel
+      "</div>"
     );
   }
   if (match.length && a.length > match.length) text += list(match) + btn("all", "顯示所有選項", "wide");
@@ -1894,7 +1989,7 @@ function controls() {
     let group = [...new Set(a.map(dest))];
     text += '<div class="list">' + group.map((i) => btn("node:" + i, name(i))).join("") + "</div>";
   } else text += list(a);
-  return text + sel;
+  return sel + text;
 }
 function watchHeader(e) {
   return e
@@ -2142,9 +2237,9 @@ function watchExplanation() {
   } else
     body +=
       "<h3>國府對中共</h3><p>按「下一步」讓電腦執行一個完整行動。可隨時查看雙方手牌與剛打出的手牌，點任一牌面可放大檢視原牌。</p>";
+  if (chosen) body += detail(chosen);
   body += '<p class="watch-upcoming">' + (s.end ? "終局" : "接著") + "　" + watchPrompt() + "</p>";
   body += "<h3>雙方手牌與剛打出的牌</h3>" + watchHandsPanel();
-  if (chosen) body += detail(chosen);
   if (s.end) body += btn("home", "回到主選單", "wide");
   if (e) body += watchHistory();
   return title + body + "</div>";
