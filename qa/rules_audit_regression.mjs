@@ -9,7 +9,7 @@ const code = fs
 const E = Function(
   "D",
   code.replace(/^import .+\n/, "").replace(/export /g, "") +
-    "\nreturn {N,M,L,C,P,ids,sp,pc,edge,roads,createGame,applyAction,legalActions,supply,moves,march,mods,battle,escape,resolve,applyLoss,settle,event,interrupt,reactable,warlord,japan,reinforce,arrive,round,after,nextRound,check,join,take,dip,grayStrike,playOptions,canAir,run,stance,put,ensureWarlordArmy,warlordArmyZones,warlordArmyNames}",
+    "\nreturn {N,M,L,C,P,ids,sp,pc,edge,roads,createGame,applyAction,legalActions,supply,moves,march,mods,battle,escape,resolve,applyLoss,settle,event,interrupt,reactable,warlord,japan,reinforce,arrive,round,after,nextRound,check,join,take,dip,grayStrike,playOptions,canAir,run,stance,put,ensureWarlordArmy,warlordArmyZones,warlordArmyNames,close,pcOpts,ijaDeploy,ijaExecuteMove}",
 )(D);
 
 let passed = 0;
@@ -502,6 +502,138 @@ check("Four Great Warlords form Armies 1-4 in Sc1 and release on stance=1", () =
   E.stance(s, 1, 0);
   assert.equal(s.b[22].s, 4, "Taiyuan reverts to Warlord");
   assert.equal(s.b[22].a, 2, "Taiyuan re-forms Warlord Army 2 automatically");
+});
+
+// 25. Army-Only Base Flag-Planting Rule (KMT/CCP/IJA/Warlords) + Card Supremacy Override
+check("Only Armies (KMT/CCP/IJA/Warlord) can plant flags under base rules; card rules override", () => {
+  // --- A. KMT (h=1): Non-Army CANNOT plant flags (pcOpts, march, sea landing, close); Army CAN ---
+  const s1 = E.createGame(1, 0, 170);
+  // Put non-Army KMT regular + leader at Hefei (40), unflagged
+  s1.b[40] = { s: 1, n: 4, g: 0, u: 0, l: ["K03"], a: 0, e: 0 };
+  s1.f[40] = 0;
+  assert.ok(!E.pcOpts(s1, 1).some((o) => o.i === 40), "Non-Army KMT stack must NOT be eligible for pcOpts");
+  const mKmtNoArmy = E.moves(s1, { h: 1, i: 40, mp: 8, path: [40], has: true });
+  assert.ok(!mKmtNoArmy.some((x) => x.cmd === "flag"), "Non-Army KMT stack must NOT get march flag action");
+
+  // Promote Hefei (40) to KMT Army 4 -> now eligible for pcOpts AND march flag AND close()!
+  s1.b[40].a = 4;
+  assert.ok(E.pcOpts(s1, 1).some((o) => o.i === 40), "Supplied KMT Army MUST be eligible for pcOpts");
+  const mKmtArmy = E.moves(s1, { h: 1, i: 40, mp: 6, path: [40], has: true });
+  assert.ok(mKmtArmy.some((x) => x.cmd === "flag"), "Supplied KMT Army MUST get march flag action");
+
+  // Non-Army KMT sea landing does NOT plant flag
+  const sSea = E.createGame(3, 0, 171);
+  sSea.b[42] = { s: 1, n: 4, g: 0, u: 0, l: ["K03"], a: 0, e: 0 };
+  sSea.b[45] = { s: 0, n: 0, g: 0, u: 0, l: [], a: 0, e: 0 }; // Ningbo port
+  sSea.f[45] = 0;
+  sSea.p[7] = 0; // Zhejiang neutral
+  E.march(sSea, { k: "march", h: 1, i: 42, mp: 8, path: [42], has: true }, { j: 45, cmd: "step", c: 4, label: "登陸", sea: 1, carry: 3 });
+  assert.equal(sSea.b[45].s, 1, "Non-Army KMT lands at Ningbo");
+  assert.equal(sSea.f[45], 0, "Non-Army KMT sea landing must NOT plant flag");
+
+  // --- B. CCP (h=2): Non-Army (even with Commissar!) CANNOT plant flags; Field Army CAN ---
+  const s2 = E.createGame(1, 0, 172);
+  s2.b[64] = { s: 2, n: 4, g: 0, u: 0, l: ["C09"], a: 0, e: 0 }; // C09 has [政委], rural/forest/mountain
+  s2.f[64] = 0;
+  s2.f[63] = 2; // Ruijin supplied base
+  assert.ok(!E.pcOpts(s2, 2).some((o) => o.i === 64), "Non-Army CCP stack must NOT be eligible for pcOpts");
+  const mCcpNoArmy = E.moves(s2, { h: 2, i: 64, mp: 8, path: [64], has: true });
+  assert.ok(!mCcpNoArmy.some((x) => x.cmd === "flag"), "Non-Army CCP (even with Commissar) must NOT get march flag");
+
+  // Make it CCP Field Army 3 -> Commissar rooting & pcOpts & close() now work!
+  s2.b[64].a = 3;
+  assert.ok(E.pcOpts(s2, 2).some((o) => o.i === 64), "Supplied CCP Field Army MUST be eligible for pcOpts");
+  const mCcpArmy = E.moves(s2, { h: 2, i: 64, mp: 6, path: [64], has: true });
+  assert.ok(mCcpArmy.some((x) => x.cmd === "flag"), "Supplied CCP Field Army MUST get march flag");
+
+  // End-of-turn close(): only Armies (KMT, CCP, IJA, Warlord) plant flags; non-Armies do NOT!
+  const sClose = E.createGame(1, 0, 173);
+  sClose.b[40] = { s: 1, n: 3, g: 0, u: 0, l: ["K03"], a: 0, e: 0 }; sClose.f[40] = 0; // KMT non-Army
+  sClose.b[43] = { s: 1, n: 6, g: 0, u: 0, l: ["K01"], a: 4, e: 0 }; sClose.f[43] = 0; // KMT Army
+  sClose.b[62] = { s: 2, n: 3, g: 0, u: 0, l: ["C05"], a: 0, e: 0 }; sClose.f[62] = 0; // CCP non-Army
+  sClose.b[63] = { s: 2, n: 6, g: 0, u: 0, l: ["C01"], a: 1, e: 0 }; sClose.f[63] = 0; // CCP Army
+  sClose.b[35] = { s: 4, n: 2, g: 0, u: 0, l: [], a: 0, e: 0 }; sClose.f[35] = 0;      // Warlord non-Army
+  sClose.b[34] = { s: 4, n: 6, g: 0, u: 0, l: ["W04"], a: 3, e: 0 }; sClose.f[34] = 0; // Warlord Army 3
+  E.close(sClose);
+  assert.equal(sClose.f[40], 0, "close() must NOT plant flag for non-Army KMT");
+  assert.equal(sClose.f[43], 1, "close() MUST plant flag for KMT Army");
+  assert.equal(sClose.f[62], 0, "close() must NOT plant flag for non-Army CCP");
+  assert.equal(sClose.f[63], 2, "close() MUST plant flag for CCP Army");
+  assert.equal(sClose.f[35], 0, "close() must NOT plant flag for non-Army Warlord");
+  assert.equal(sClose.f[34], 4, "close() MUST plant flag for Warlord Army");
+
+  // --- C. IJA (h=3): Non-Army division CANNOT plant yellow flag; Area Army CAN ---
+  const sIja = E.createGame(2, 0, 174);
+  sIja.b[44] = { s: 0, n: 0, g: 0, u: 0, l: [], a: 0, e: 0 }; sIja.f[44] = 1; // Hangzhou held by KMT flag
+  sIja.cup[3] = ["J12"]; // J12 Itagaki? Check P < 7 general: J13 (Isogai P5)
+  sIja.cup[3] = ["J13"]; // P=5 (<7), 4 SP -> stays non-Army division (a=0)!
+  E.ijaDeploy(sIja, 44, 4, 1, false, { ship: true });
+  assert.equal(sIja.b[44].s, 3, "Non-Army IJA deploys at Hangzhou");
+  assert.equal(sIja.b[44].a, 0, "4 SP + P5 general stays non-Army division");
+  assert.equal(sIja.f[44], 1, "Non-Army IJA deploy must NOT overwrite flag to yellow");
+
+  // Move non-Army IJA into empty hex 47 (Nanchang/Wenzhou) -> still no yellow flag!
+  sIja.b[45] = { s: 0, n: 0, g: 0, u: 0, l: [], a: 0, e: 0 }; sIja.f[45] = 1;
+  E.ijaExecuteMove(sIja, { id: "J08", k: 8, u: 44, v: 45, axisId: 5 });
+  assert.equal(sIja.b[45].s, 3, "Non-Army IJA moves to 45");
+  assert.equal(sIja.f[45], 1, "Non-Army IJA move must NOT plant yellow flag");
+
+  // Area Army deploy (forceArmy=true) -> DOES plant yellow flag!
+  sIja.b[28] = { s: 0, n: 0, g: 0, u: 0, l: [], a: 0, e: 0 }; sIja.f[28] = 1;
+  sIja.cup[3] = ["J07", "J08"];
+  E.ijaDeploy(sIja, 28, 6, 2, true, { ship: true });
+  assert.ok(sIja.b[28].a > 0, "ForceArmy deploy creates IJA Area Army");
+  assert.equal(sIja.f[28], 3, "IJA Area Army deploy MUST plant yellow flag");
+
+  // Area Army move -> DOES plant yellow flag!
+  sIja.b[26] = { s: 0, n: 0, g: 0, u: 0, l: [], a: 0, e: 0 }; sIja.f[26] = 1;
+  E.ijaExecuteMove(sIja, { id: "J15", k: 15, u: 28, v: 26, axisId: 3 });
+  assert.ok(sIja.b[26].a > 0, "IJA Area Army enters Jinan (26)");
+  assert.equal(sIja.f[26], 3, "IJA Area Army move MUST plant yellow flag");
+
+  // --- D. Warlords (h=4): Non-Army combat win does NOT plant gray flag; Warlord Army win DOES ---
+  const sWl = E.createGame(1, 0, 175);
+  sWl.b[33] = { s: 1, n: 1, g: 0, u: 0, l: [], a: 0, e: 0 }; sWl.f[33] = 1; // Kaifeng blue flag
+  const wlSmall = { s: 4, n: 0, g: 2, u: 0, l: [], a: 0, e: 0 }; // non-Army warlord
+  E.settle(sWl, { h: 4, i: 33, from: 34, b: wlSmall, res: { win: true, winner: 4, loser: 1, al: 0, dl: 1 } }, undefined);
+  assert.equal(sWl.b[33].s, 4, "Non-Army Warlord captures Kaifeng");
+  assert.equal(sWl.f[33], 1, "Non-Army Warlord combat win must NOT plant gray flag");
+
+  sWl.b[35] = { s: 1, n: 1, g: 0, u: 0, l: [], a: 0, e: 0 }; sWl.f[35] = 1;
+  const wlArmy = { s: 4, n: 0, g: 6, u: 0, l: ["W04"], a: 3, e: 0 }; // Warlord Army 3
+  E.settle(sWl, { h: 4, i: 35, from: 34, b: wlArmy, res: { win: true, winner: 4, loser: 1, al: 0, dl: 1 } }, undefined);
+  assert.equal(sWl.b[35].s, 4, "Warlord Army captures Luoyang");
+  assert.equal(sWl.f[35], 4, "Warlord Army combat win MUST plant gray flag");
+
+  // --- E. CARD SUPREMACY: Card rules OVERRIDE Army-only base rule! ---
+  // E1. S04 allows a NON-ARMY (even 1 SP!) to plant a free 0-MP card flag during march (even at 0 MP remaining!)
+  const sCard = E.createGame(1, 0, 176);
+  sCard.b[40] = { s: 1, n: 1, g: 0, u: 0, l: ["K03"], a: 0, e: 0 }; // 1 SP non-Army!
+  sCard.f[40] = 0;
+  const tS04 = { k: "march", h: 1, i: 40, mp: 0, path: [40], has: true, id: "S04", flag: true };
+  const mS04 = E.moves(sCard, tS04);
+  const s04FlagOpt = mS04.find((x) => x.cmd === "flag" && x.cardFlag === 1 && x.c === 0);
+  assert.ok(s04FlagOpt, "S04 card rule MUST grant 0-MP free flag action even to 1-SP non-Army at 0 MP");
+  E.march(sCard, tS04, s04FlagOpt);
+  assert.equal(sCard.f[40], 1, "S04 card flag overrides Army-only base rule and plants flag");
+  assert.equal(tS04.flag, false, "S04 free flag is consumed once used");
+
+  // E2. Direct card events (E07, W34, C31, J30 surrender reception) still plant flags without any Army!
+  const sE07 = E.createGame(1, 0, 177);
+  sE07.b[44] = { s: 0, n: 0, g: 0, u: 0, l: [], a: 0, e: 0 }; sE07.f[44] = 0;
+  E.event(sE07, "E07", 1);
+  assert.equal(sE07.f[44], 1, "E07 card event plants blue flag at Hangzhou without requiring an Army");
+
+  const sW34 = E.createGame(2, 0, 178);
+  sW34.b[20] = { s: 0, n: 0, g: 0, u: 0, l: [], a: 0, e: 0 }; sW34.f[20] = 3; sW34.p[2] = 3; // rural IJA hex
+  E.event(sW34, "W34", 2);
+  assert.ok(E.ids.some((j) => sW34.f[j] === 2 && sW34.b[j].u > 0 && !sW34.b[j].a), "W34 card event plants red flag + guerrilla without requiring an Army");
+
+  const sJ30 = E.createGame(2, 0, 179);
+  sJ30.b[17] = { s: 5, n: 0, g: 1, u: 0, l: [], a: 0, e: 0 }; sJ30.f[17] = 0; // J30 surrendered Beiping
+  sJ30.b[19] = { s: 1, n: 2, g: 0, u: 0, l: ["K03"], a: 0, e: 0 }; sJ30.f[19] = 1; // Non-Army KMT
+  E.march(sJ30, { k: "march", h: 1, i: 19, mp: 4, path: [19], has: true }, { j: 17, cmd: "step", c: 1, label: "受降" });
+  assert.equal(sJ30.f[17], 1, "J30 card rule allows non-Army supplied regulars to seize surrendered city flag");
 });
 
 console.log(`ALL ${passed} RULES AUDIT REGRESSION TESTS PASSED!`);

@@ -610,7 +610,7 @@ function kmtPriority(s, a, t, ctx) {
       let myP = +rank(s, b).P || 0;
       let seniorPen = myP < ctx.maxUnarmiedP ? 26 : 0;
       let pull = bestPull(ctx, i, Math.max(stackSp, 8), s.sc == 1 ? 14 : 8);
-      let bScore = 18 + Math.min(stackSp, 12) * 1.7 + pull * 0.35 - seniorPen;
+      let bScore = 24 + Math.min(stackSp, 12) * 1.7 + pull * 0.35 - seniorPen;
       return bScore - tax * 0.55;
     }
 
@@ -631,8 +631,8 @@ function kmtPriority(s, a, t, ctx) {
         (x) =>
           s.f[x] != 1 &&
           !(s.sc == 2 && !s.perm.surrendered && (s.f[x] == 2 || (!s.f[x] && s.p[area(x)] == 2))) &&
-          ((s.b[x].s == 1 && s.b[x].n + s.b[x].g > 0 && ctx.sup1.has(x)) ||
-            (!pc(s, x) && !s.b[x].s && land[x].some((y) => s.b[y].s == 1 && s.b[y].n + s.b[y].g > 0 && ctx.sup1.has(y)))),
+          ((s.b[x].s == 1 && s.b[x].a > 0 && ctx.sup1.has(x)) ||
+            (!pc(s, x) && !s.b[x].s && land[x].some((y) => s.b[y].s == 1 && s.b[y].a > 0 && ctx.sup1.has(y)))),
       );
       let topSwings = flippable
         .map((x) => kmtProvinceSwing(s, ctx, x) + (N[x].base_area && pc(s, x) == 2 ? 22 : 2))
@@ -764,7 +764,7 @@ function kmtPriority(s, a, t, ctx) {
       let overstackPen = s.b[j].s == 1 && !s.b[j].a && sp(s, j) >= 6 ? 9 : 0;
       let pullGain = (bestPull(ctx, j, n, maxD) - bestPull(ctx, t.i, n, maxD)) * 1.55;
       let stayUnflaggedPen =
-        s.b[t.i].s == 1 && s.f[t.i] != 1 && (pc(s, t.i) == 2 || kmtProvinceSwing(s, ctx, t.i) >= 8) ? 12 : 0;
+        s.b[t.i].s == 1 && s.b[t.i].a > 0 && s.f[t.i] != 1 && (pc(s, t.i) == 2 || kmtProvinceSwing(s, ctx, t.i) >= 8) ? 12 : 0;
       let trapPen = ctx.adjEnSp[j] > n * 1.35 && !(s.b[j].s == 1 && s.b[j].a) ? 12 : 0;
       return (
         -leaveCapRisk -
@@ -786,7 +786,7 @@ function kmtPriority(s, a, t, ctx) {
     if (cmd == "flag") {
       let swing = kmtProvinceSwing(s, ctx, i);
       let ccpBase = s.sc == 1 && N[i].base_area && pc(s, i) == 2 ? 36 : 0;
-      return 14 + ccpBase + swing * 1.2 + (sp(s, i) >= 4 ? 4 : 0);
+      return 14 + (a.cardFlag ? 12 : 0) + ccpBase + swing * 1.2 + (sp(s, i) >= 4 ? 4 : 0);
     }
     if (cmd == "fort") {
       let key =
@@ -1164,7 +1164,7 @@ function priority(s, a, t, h, ctx) {
       return (capThreat && bestOpp < 8 ? -16 : 0) + 3 + Math.min(ownSp, 6) * 0.85 + rank(s, b).A + bestOpp - tax;
     }
     if (act == "rebel") return 2 + agitation(s, i) + worth(s, h, i) * 0.8 - tax;
-    if (act == "build") return 13 - tax;
+    if (act == "build") return 16 - tax;
     if (act == "spy") return (b.g ? 6.5 : 1.5) + tier(i) - tax;
     if (act == "dip") return 11 + s.unrest[a.z] - tax;
     if (act == "purge") return 12 - tax;
@@ -1187,7 +1187,7 @@ function priority(s, a, t, h, ctx) {
         return expectedWorth + edge - suicidePen - capRisk + (j == t.target && f.win >= 40 ? 6 : 0);
       }
       if (s.b[j].s == 5) return 28;
-      if (s.b[t.i].s == h && s.f[t.i] != h && t.path.length > 1 && pc(s, j) == h) return -2;
+      if (s.b[t.i].s == h && s.b[t.i].a > 0 && s.f[t.i] != h && t.path.length > 1 && pc(s, j) == h) return -2;
       let front = hasAdjEnemy(s, h, j);
       let unctrl = pc(s, j) != h ? 4.5 : 0;
       let towardEnemy =
@@ -1207,7 +1207,7 @@ function priority(s, a, t, h, ctx) {
       {
         drop: -1,
         pick: 6.5,
-        flag: a.commissar ? 14 : sp(s, i) >= 5 ? 8.5 : 3,
+        flag: a.cardFlag ? 18 : a.commissar ? 14 : sp(s, i) >= 5 ? 8.5 : 3,
         repair: 6.5,
         cut: pc(s, j) == h ? -4 : 4.5,
         fort: worth(s, h, i) * 0.65 + (hasAdjEnemy(s, h, i) ? 3 : 0),

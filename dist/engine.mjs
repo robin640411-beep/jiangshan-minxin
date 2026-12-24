@@ -315,11 +315,13 @@ function stance(s, z, v) {
   for (let i of ids.filter((i) => Z(i) == z)) {
     let b = s.b[i];
     if (b.s == 4 && v == 1) {
-      b.s = s.f[i] = 1;
+      b.s = 1;
+      if (s.f[i] == 4) s.f[i] = 1;
       b.a = 0; // Release Warlord Army slot upon joining KMT
     } else if (v <= 0 && b.s == 1 && b.g && !tag(s, b, "監軍")) {
       if (!b.n) {
-        b.s = s.f[i] = 4;
+        b.s = 4;
+        if (s.f[i] == 1) s.f[i] = 4;
         b.a = 0;
         ensureWarlordArmy(s, i);
       } else {
@@ -870,16 +872,21 @@ function province(s) {
 function close(s) {
   s.stage = 4;
   capital(s);
-  for (let h of [1, 2]) {
+  for (let h of [1, 2, 3, 4]) {
     let a = supply(s, h);
     for (let i of mine(s, h))
       if (a.has(i)) {
-        let b = s.b[i],
-          isCav = !b.a && b.l.length && rank(s, b).P == "騎";
+        let b = s.b[i];
         // In Scenario II before J30 surrender, United Front prohibits flipping the other Chinese faction's controlled space!
-        if (s.sc == 2 && !s.perm.surrendered && (s.f[i] == 3 - h || (!s.f[i] && s.p[area(i)] == 3 - h))) continue;
-        if (reg(b) && !isCav) s.f[i] = h;
-        else if (s.f[i] != h) s.f[i] = 0;
+        if (
+          h <= 2 &&
+          s.sc == 2 &&
+          !s.perm.surrendered &&
+          (s.f[i] == 3 - h || (!s.f[i] && s.p[area(i)] == 3 - h))
+        )
+          continue;
+        // Base rule: ONLY Armies (KMT/CCP/IJA/Warlord Armies, b.a > 0) can plant control flags
+        if (b.a) s.f[i] = h;
       }
   }
   province(s);
@@ -1077,20 +1084,19 @@ function redeploy(s, t) {
   }
   return a;
 }
-function pcOpts(s, h) {
+function pcOpts(s, h, cardFlag = false) {
   if (s.temp["lost" + h]) return [];
   let a = supply(s, h);
   const ownedByOtherChina = (i) =>
     s.sc == 2 && !s.perm.surrendered && (s.f[i] == 3 - h || (!s.f[i] && s.p[area(i)] == 3 - h));
+  // Base rule: ONLY supplied Armies (b.a > 0) can anchor political flag-planting; card rules override when cardFlag is true
+  const canAnchor = (j) => s.b[j].s == h && a.has(j) && (cardFlag ? reg(s.b[j]) : s.b[j].a > 0);
   return ids
     .filter(
       (i) =>
         s.f[i] != h &&
         !ownedByOtherChina(i) &&
-        ((s.b[i].s == h && reg(s.b[i]) && a.has(i)) ||
-          (!pc(s, i) &&
-            !s.b[i].s &&
-            land[i].some((j) => s.b[j].s == h && reg(s.b[j]) && a.has(j)))),
+        (canAnchor(i) || (!pc(s, i) && !s.b[i].s && land[i].some(canAnchor))),
     )
     .map((i) => site(i, "設立控制旗"));
 }
@@ -1367,15 +1373,17 @@ function moves(s, t) {
   const commissarRoot =
     h == 2 &&
     !u &&
+    b.a > 0 &&
     locs.has(i) &&
     !t.commissarFlagged &&
     tag(s, b, "政委") &&
     ["rural", "forest", "mountain"].includes(N[i].terrain) &&
     !s.temp["lost" + h];
-  if (s.f[i] != h && !unitedFrontBlocked) {
-    if (commissarRoot) add(i, 2, "flag", "政委紮根插旗", { commissar: 1 });
-    else if (!u && locs.has(i) && !s.temp["lost" + h] && (b.a || b.l.length) && n >= 2 && reg(b) >= 2)
-      add(i, 1, "flag", "留兵插旗（留 1 兵）", { garrison: 1 });
+  if (s.f[i] != h && !unitedFrontBlocked && !s.temp["lost" + h]) {
+    if (t.flag && !t.s04Flagged) add(i, 0, "flag", "卡牌免費插旗（S04）", { cardFlag: 1 });
+    else if (commissarRoot) add(i, 2, "flag", "軍團政委紮根插旗", { commissar: 1 });
+    else if (!u && b.a > 0 && locs.has(i) && n >= 2 && reg(b) >= 2)
+      add(i, 1, "flag", "軍團留兵插旗（留 1 兵）", { garrison: 1 });
   }
   if (h == 2 && b.u && reg(b) && N[i].base_area) add(i, 2, "train", "整編游擊");
   if (has && t.path.length < 16 && mp > 0 && !t.adjusted) {
@@ -1416,6 +1424,24 @@ export function marchStrength(s, t, a = {}) {
     b.a ? size(s, t.h) : !b.l.length || light(s, b) ? 3 : 6,
   );
 }
+function ufBlocked(s, h, i) {
+  return h <= 2 && s.sc == 2 && !s.perm.surrendered && (s.f[i] == 3 - h || (!s.f[i] && s.p[area(i)] == 3 - h));
+}
+function consumeCardFlag(s, t) {
+  if (!t) return;
+  t.flag = false;
+  t.s04Flagged = 1;
+  let next = s.q.find((q) => q.k == "campaign" && q.id == t.id);
+  if (next) next.flag = false;
+}
+function canUseCardFlag(s, t) {
+  if (!t?.flag || t.s04Flagged || s.temp["lost" + t.h]) return false;
+  let i = t.i,
+    h = t.h;
+  if (s.b[i].s != h || s.f[i] == h) return false;
+  if (ufBlocked(s, h, i)) return false;
+  return true;
+}
 function march(s, t, a) {
   let { i, h } = t,
     { j, cmd, c } = a,
@@ -1434,6 +1460,7 @@ function march(s, t, a) {
     }
     if (cmd == "flag") {
       s.f[i] = h;
+      if (a.cardFlag) consumeCardFlag(s, t);
       if (a.commissar) t.commissarFlagged = 1;
       if (a.garrison) {
         t.limit = Math.max(1, marchStrength(s, t) - 1);
@@ -1504,7 +1531,7 @@ function march(s, t, a) {
     t.halt = 1;
     log(s, name(j) + " · 攻克敵方空工事停步");
   }
-  if (a.sea) s.f[j] = h;
+  if (a.sea && moving.a) s.f[j] = h;
   let targets = land[j].filter(
     (x) =>
       !s.b[j].s &&
@@ -1532,7 +1559,7 @@ function march(s, t, a) {
 }
 function arriveMove(s, x) {
   join(s, x.i, x.b);
-  if (x.t?.mp > 0 && !x.t.halt && x.t.path.length < 18) push(s, x.t);
+  if (x.t && ((x.t.mp > 0 && !x.t.halt && x.t.path.length < 18) || canUseCardFlag(s, x.t))) push(s, x.t);
 }
 
 export const CRT = [
@@ -1651,7 +1678,17 @@ function battle(s, x) {
   }
   if (!d.s) {
     join(s, i, b);
-    s.f[i] = h;
+    if (h == 3) ensureIjaArmy(s, s.b[i], false);
+    if (h == 4) ensureWarlordArmy(s, i);
+    const ufBlocked =
+      h <= 2 && s.sc == 2 && !s.perm.surrendered && (s.f[i] == 3 - h || (!s.f[i] && s.p[area(i)] == 3 - h));
+    if (!ufBlocked) {
+      if (h >= 3 && s.b[i].a) s.f[i] = h;
+      else if (x.t?.flag && !x.t.s04Flagged) {
+        s.f[i] = h;
+        consumeCardFlag(s, x.t);
+      }
+    }
     return;
   }
   s.bat = x;
@@ -1742,14 +1779,21 @@ function battle(s, x) {
     };
     destroy(s, d);
     s.b[i] = b;
-    if (h >= 3 || x.t?.flag) s.f[i] = h;
     if (h == 3) {
+      ensureIjaArmy(s, b, false);
       let cap = b.a ? 12 : 6;
       if (b.n > cap) {
         let dest = mine(s, 3).find((k) => k != i);
         if (dest) put(s, dest, 3, b.n - cap);
         b.n = cap;
       }
+    } else if (h == 4) {
+      ensureWarlordArmy(s, i);
+    }
+    if (h >= 3 && b.a) s.f[i] = h;
+    else if (x.t?.flag && !x.t.s04Flagged && !ufBlocked(s, h, i)) {
+      s.f[i] = h;
+      consumeCardFlag(s, x.t);
     }
     if (x.card) postJapan(s, x, true);
     s.bat = null;
@@ -1800,13 +1844,23 @@ function escape(s, x, j) {
   s.b[x.i] = blank();
   s.bat = null;
   log(s, "戰前撤往" + name(j));
-  if (x.h >= 3) s.f[x.i] = x.h;
   if (num(x.b)) {
     if (x.h == 3) {
       mergeIja(s, x.i, x.b);
+      if (s.b[x.i].a) s.f[x.i] = 3;
       if (x.card) postJapan(s, x, true);
       capital(s);
-    } else arriveMove(s, x);
+    } else if (x.h == 4) {
+      join(s, x.i, x.b);
+      ensureWarlordArmy(s, x.i);
+      if (s.b[x.i].a) s.f[x.i] = 4;
+    } else {
+      if (x.t?.flag && !x.t.s04Flagged && !ufBlocked(s, x.h, x.i)) {
+        s.f[x.i] = x.h;
+        consumeCardFlag(s, x.t);
+      }
+      arriveMove(s, x);
+    }
   }
 }
 function dice(s) {
@@ -2055,7 +2109,6 @@ function settle(s, x, j) {
   if (win) {
     s.b[i] = a;
     delete s.fort[i];
-    if (h >= 3 || x.t?.flag) s.f[i] = h;
     if (h == 3) {
       ensureIjaArmy(s, a, false);
       let cap = a.a ? 12 : 6;
@@ -2064,6 +2117,13 @@ function settle(s, x, j) {
         if (j2) put(s, j2, 3, a.n - cap);
         a.n = cap;
       }
+    } else if (h == 4) {
+      ensureWarlordArmy(s, i);
+    }
+    if (h >= 3 && a.a) s.f[i] = h;
+    else if (x.t?.flag && !x.t.s04Flagged && !ufBlocked(s, h, i)) {
+      s.f[i] = h;
+      consumeCardFlag(s, x.t);
     }
     if (x.t && x.t.mp > 0 && x.double && !x.stop && a.l.length && num(a)) {
       x.t.limit = num(a);
@@ -3078,7 +3138,7 @@ function event(s, id, h, a = {}) {
         let j = loc(s, "C08");
         if (j && j != 53) {
           let moving = take(s, s.b[j], 15);
-          if (enemy(53)) battle(s, { i: 53, from: j, h: 2, b: moving, supplied: true, bonus: 2 });
+          if (enemy(53)) battle(s, { i: 53, from: j, h: 2, b: moving, supplied: true, bonus: 2, t: { flag: true } });
           else {
             mark(53);
             join(s, 53, moving);
@@ -3449,7 +3509,7 @@ function ijaDeploy(s, port, spCount, drawCount, forceArmy, opts = {}) {
     return { at: port, leaders, army: b.a, summary };
   } else {
     mergeIja(s, port, b);
-    s.f[port] = 3;
+    if (s.b[port].a) s.f[port] = 3;
     let cur = s.b[port],
       bossName = boss(s, cur) ? L[boss(s, cur)].name : "日軍";
     let summary =
@@ -3550,7 +3610,7 @@ function ijaExecuteMove(s, { id, k, u, v, axisId, planes = 0, bonus = 0, silentR
   log(s, msg);
   if (!s.b[v].s || s.b[v].s == 3) {
     mergeIja(s, v, moving);
-    s.f[v] = 3;
+    if (s.b[v].a) s.f[v] = 3;
     postJapan(s, { card: k, i: v }, true);
     capital(s);
     if (!silentReveal) setAiReveal(s, id, { at: v, from: u, army: s.b[v].a, leaders: [...s.b[v].l], summary: msg });
@@ -3829,7 +3889,7 @@ function japan(s, id) {
       push(s, { k: "ijaPush", id, skipAxis: 0 });
       if (!sp(s, target)) {
         mergeIja(s, target, moving);
-        s.f[target] = 3;
+        if (s.b[target].a) s.f[target] = 3;
         delete s.cut[edge(from, target)];
       } else {
         battle(s, { h: 3, i: target, from, b: moving, supplied: sup, planes, bonus: c.bonus || 0, card: k });
@@ -3940,7 +4000,7 @@ function options(s, t) {
           ),
         );
     case "flags":
-      return pcOpts(s, h);
+      return pcOpts(s, h, !!t.cardFlag);
     case "march":
       return s.b[i].s == h ? moves(s, t) : [];
     case "react":
