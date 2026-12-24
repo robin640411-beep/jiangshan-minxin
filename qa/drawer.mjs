@@ -59,11 +59,11 @@ let source = fs
 source += "\nexport {command,start,play,refreshDock,render};";
 let ui;
 if (process.argv.includes("--portable")) {
-  const html = fs.readFileSync("../江山與民心_網頁試玩版_0.5_離線.html", "utf8");
+  const html = fs.readFileSync("../06_網頁試玩發行版/江山與民心_網頁試玩版_0.5_離線.html", "utf8");
   const script = html.split("<script>")[1].split("</script>")[0];
   assert.ok(script.endsWith("})();"));
   ui = new Function(
-    "return " + script.slice(0, -5) + "return {command,start,play,refreshDock,render,asset,workerURL};})();",
+    "return " + script.slice(0, -5) + "return {command,start,play,refreshDock,render,asset,workerURL,simWorkerURL};})();",
   )();
   const worker = await (await fetch(ui.workerURL)).text();
   const s = E.createGame(1, 0, 442);
@@ -74,13 +74,20 @@ if (process.argv.includes("--portable")) {
     E.getPlayerView(s, s.q[0].h),
   );
   assert.ok(!reply.error && E.legalActions(s)[reply.index]);
+  const simWorkerCode = await (await fetch(ui.simWorkerURL)).text();
+  let simReply;
+  new Function("postMessage", "onmessage", simWorkerCode + '\nonmessage({data:{cmd:"runGame",sc:1,seed:442,profile:"fast",gameNo:1}})')(
+    (result) => (simReply = result),
+    null,
+  );
+  assert.ok(simReply && simReply.type === "gameDone" && simReply.summary?.winner, "portable simWorker failed");
   for (let rel of fs.readdirSync("dist/art", { recursive: true })) {
     if (!rel.endsWith(".webp") || rel === "a1/overview.webp") continue;
     const path = "art/" + rel;
     const bytes = Buffer.from(await (await fetch(ui.asset(path))).arrayBuffer());
     assert.ok(bytes.equals(fs.readFileSync("dist/" + path)), path);
   }
-  console.log("portable AI move and embedded WebP files passed");
+  console.log("portable AI move, simWorker, and embedded WebP files passed");
 } else ui = await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"));
 const click = ui.command,
   state = () => box(".board").dataset.drawer,
@@ -149,20 +156,16 @@ for (const sc of [1, 2, 3]) {
   console.log("scenario", sc, "drawer logic passed");
 }
 
-// Reopen a watch game during a three-point airlift. No worker should be started
-// until the committed order is paid and another step is explicitly requested.
-const { watchStep } = await import("../dist/watch.mjs");
+// Reopen a watch game after a three-point airlift (v5: one complete order = one watch step).
+const { watchStep, verifyWatch } = await import("../dist/watch.mjs");
 const v = E.createGame(1, 3, 331);
 while (v.q[0].k !== "play") watchStep(v, E.legalActions(v).find((a) => a.skip).index);
 watchStep(v, E.legalActions(v).find((a) => a.act === "go" && a.i === 30).index);
 while (v.q[0].k === "react") watchStep(v, E.legalActions(v).find((a) => a.skip).index);
 watchStep(v, E.legalActions(v).find((a) => a.air && a.j === 41).index);
 const midway = E.saveGame(v);
-ui.start(E.loadGame(midway));
-assert.ok(phase().includes("已付 1 / 3"));
-click("next");
-assert.ok(phase().includes("已付 2 / 3"));
-click("next");
-assert.ok(phase().includes("已付 3 / 3"));
-assert.equal(JSON.parse(store.get("jsmx-v1-0")).serial, v.serial + 1);
-console.log("resume and step through watched airlift passed");
+const loaded = E.loadGame(midway);
+assert.ok(verifyWatch(loaded), "watch reload replay failed");
+ui.start(loaded);
+assert.ok(phase().includes("−3 移動力"));
+console.log("resume and inspect watched airlift passed");

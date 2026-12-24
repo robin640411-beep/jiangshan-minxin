@@ -152,6 +152,9 @@ function kmtContext(s) {
     const own = pc(s, x);
     const swing = kmtProvinceSwing(s, ctx, x);
     if (s.sc == 1) {
+      if (own == 1 && x == s.cap[1] && nearEnSp[x] > 0 && sp(s, x) < 5) {
+        targets.push({ node: x, weight: 64, needSp: 1, kind: "defend" });
+      }
       const isSupBase = N[x].base_area && own == 2 && sup2.has(x);
       if (b.s == 2) {
         const esp = sp(s, x);
@@ -291,7 +294,11 @@ function isMustHoldGarrison(s, ctx, i) {
       return true;
     if ([41, 42, 56, 69].includes(i) && ctx.adjEnSp[i] > 0 && n <= Math.max(6, ctx.adjEnSp[i] + 1)) return true;
   } else if (s.sc == 1) {
-    if (i == s.cap[1] && ctx.adjEnSp[i] > 0 && n <= Math.max(5, ctx.adjEnSp[i] + 1)) return true;
+    if (
+      i == s.cap[1] &&
+      (ctx.adjEnSp[i] > 0 ? n <= Math.max(5, ctx.adjEnSp[i] + 1) : ctx.nearEnSp[i] > 0 && n <= 4)
+    )
+      return true;
   }
   return false;
 }
@@ -372,7 +379,7 @@ function hasUsefulKmtLeaderSwap(s) {
 }
 
 function kmtEventScore(s, ctx, id) {
-  if (forced(s, id)) return 150;
+  if (forced(s, id, 1)) return 150;
   const c = C[id];
   if (["W06", "E02", "E05", "W02", "C07"].includes(id)) return -50;
   if (id == "C01") return s.t == 1 && s.inf > 0 ? 44 : -10;
@@ -393,13 +400,13 @@ function kmtEventScore(s, ctx, id) {
     E15: 42,
     E13: 40,
     E16: 38,
-    E20: 38,
+    E20: 44,
     E23: 36,
     E21: 35,
-    E09: 34,
-    E11: 33,
+    E09: 38,
+    E11: 58,
     E03: 34,
-    E04: 32,
+    E04: 46,
     E17: 30,
     E22: 28,
   };
@@ -486,10 +493,10 @@ function kmtEvaluate(s) {
       }
     }
     const lateMult = s.t >= 6 ? 1.55 : 1.0;
-    score -= (ccpBases * 20 + ccpSupBases * 18 + red * 8.0 + ccpSpaces * 2.5) * lateMult;
-    if (red < 10) score += (10 - red) * 30 + 160;
-    if (p[2] + ccpSupBases < 2) score += 260;
-    if (p[1] >= 9 && s.sw[1] >= 70) score += 50;
+    score -= (ccpBases * 18 + ccpSupBases * 14 + red * 6.5 + ccpSpaces * 2.5) * lateMult;
+    if (red < 14) score += (14 - red) * 18 + 90;
+    if (p[2] < 2 && !(p[2] >= 1 && ccpSupBases >= 3)) score += 160;
+    if (p[1] >= 8 && s.sw[1] >= 70 && p[2] < 2) score += 160;
     if (supBaseNodes.length) {
       for (let i of ids) {
         if (s.b[i].s == 1 && (s.b[i].a || sp(s, i) >= 5)) {
@@ -499,7 +506,14 @@ function kmtEvaluate(s) {
         }
       }
     }
-    for (let z = 0; z < 8; z++) score += s.stance[z] == 1 ? 7 : s.stance[z] == -1 ? -6 : 0;
+    for (let z = 0; z < 8; z++)
+      score += s.stance[z] == 1 ? 14 - s.unrest[z] * 3 : s.stance[z] == -1 ? -8 : 0;
+    if (s.perm.E11) score += 48;
+    if (s.cap[1] && pc(s, s.cap[1]) == 1) {
+      const capSp = sp(s, s.cap[1]);
+      if (capSp == 0) score -= 42;
+      else if (capSp < 3 && land[s.cap[1]].some((j) => land[j].some((k) => isEnemyAt(s, 1, k)))) score -= 22;
+    }
   } else if (s.sc == 2) {
     // Sc2 v4 Champion weights (38% KMT win, only 3% IJA collapse!): balanced VP + IJA defense + inf control
     score += (val[1] - val[2]) * 11;
@@ -595,6 +609,7 @@ function kmtPriority(s, a, t, ctx) {
     }
 
     if (act == "purge") {
+      if (s.sc == 1) return -999;
       let spScore =
         44 +
         (s.b[i].g ? 20 : 0) +
@@ -723,12 +738,14 @@ function kmtPriority(s, a, t, ctx) {
             ? 30 + (N[j].base_area ? 28 : 0) + (s.b[j].n > 0 ? 12 : 0)
             : 0;
         const c01Bonus = s.b[j].l.includes("C01") && f.win >= 55 ? 36 : 0;
+        const fragileArmyPen = s.sc == 1 && s.b[t.i].a && n <= 4 && f.win < 68 ? 45 : 0;
         const majorRiskPen = s.sc == 3 && n + sp(s, j) >= 18 && f.win < 64 ? 36 : 0;
         return (
           w * (f.win / 100) +
           swing * (f.win / 100) * 0.9 +
           winBonus -
           badOddsPen -
+          fragileArmyPen -
           majorRiskPen -
           leaveCapRisk -
           vipPen +
@@ -786,7 +803,8 @@ function kmtPriority(s, a, t, ctx) {
     if (cmd == "flag") {
       let swing = kmtProvinceSwing(s, ctx, i);
       let ccpBase = s.sc == 1 && N[i].base_area && pc(s, i) == 2 ? 36 : 0;
-      return 14 + (a.cardFlag ? 12 : 0) + ccpBase + swing * 1.2 + (sp(s, i) >= 4 ? 4 : 0);
+      let thinPen = s.sc == 1 && a.garrison && n <= 3 && ctx.adjEnSp[i] > 0 ? 28 : 0;
+      return 14 + (a.cardFlag ? 12 : 0) + ccpBase + swing * 1.2 + (sp(s, i) >= 4 ? 4 : 0) - thinPen;
     }
     if (cmd == "fort") {
       let key =
@@ -1124,7 +1142,7 @@ function priority(s, a, t, h, ctx) {
 
   if (t.k == "play") {
     if (act == "event") {
-      if (forced(s, id)) return 80;
+      if (forced(s, id, h)) return 80;
       if (id == "C39" || id == "C38") return 35;
       if (id == "S23") return 11;
       if (C[id].category.includes("campaign")) return 15 + C[id].oc;

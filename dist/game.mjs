@@ -46,6 +46,7 @@ const $ = (q) => document.querySelector(q),
     map: "M2 6l7-3 6 3 7-3v15l-7 3-6-3-7 3zM9 3v15m6-12v15",
     flag: "M5 22V3m0 1q4-2 8 0t7 0v10q-4 2-7 0t-8 0",
     bolt: "M13 2L4 14h7l-1 8 10-13h-7l0-7z",
+    updates: "M12 8v4l3 2M3.3 11a9 9 0 1 1 .7 4.2M3 4v7h7",
   };
 const icon = (k) => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + paths[k] + '"/></svg>',
   btn = (key, label, cl = "", alt = "") =>
@@ -264,6 +265,122 @@ dialog.oncancel = (e) => {
   e.preventDefault();
   dismiss();
 };
+const CHANGELOG = [
+  {
+    ver: "v5.3",
+    date: "2026-12-25",
+    title: "劇本 I 十年內戰深度平衡、全套配件同步與版圖座標修正",
+    badge: "最新",
+    items: [
+      "劇本 I 平衡重調（對稱 MCTS 勝率由 4% 提升至國府 54%／中共 44%）：回復軍閥翻牌節奏（T1–2 與 T6–10 每 2 輪翻 1 張、T3–5 每輪翻 1 張）；AI 軍閥戰鬥不推政治軌；［政委］額外推紅限對非軍閥 ≥6 兵力會戰勝且紅骰大於敵骰；地下黨滲透／清剿改為劇本 II／III 啟用。",
+      "E42《西安事變*》改為僅中共持有時強制觸發，國府抽到可正常作 3 行動點。",
+      "強化附蔣軍閥回饋：動搖值為 0 之附蔣戰區翻到一般軍閥牌（非 WA06／WA12／WA24 必行要餉卡）免要餉改免費補 +1 灰軍，並將同區空灰旗與空省會轉藍納入省控計數；粵桂、川滇、西北、湘系割據軍閥優先攔截紅軍。",
+      "調整劇本 I 增援、遷都與終局判定：共軍固定增援中樞 +2、餘根據地每回合上限 +4（延安蘇援自 T5 起）；國府失都遷都 −12 意志；政治軌 ±3 起採對稱結算（領先 +v、落後扣半進位）；［忠烈］劇本 I 限 ≥6 兵力會戰且 +2 意志；第 10 回合先判國府「整合八省」（≥8 省、意志 ≥70、紅 <2 省），再判中共「突圍立根」（≥2 省或 ≥1 省且 ≥3 有補給根據地、正規紅 ≥14、意志 ≥60、紅 +3）。",
+      "版圖座標修正與全配件同步：修正全圖 16 枚「控省」標記下移 134 px 偏移使其精準對齊虛線省控框，並調整回合軌「負傷將領歸隊」小卡位置避免遮擋盲抽人數；同步更新 210 張卡圖、600 DPI A1 版圖圖磚、v5.3 規則書、離線單檔版，以及本頁「版本更新說明」。",
+    ],
+  },
+  {
+    ver: "v5.2.6",
+    date: "2026-12-25",
+    title: "AI 快速模擬模式與 1／10／30／100 局並行分析",
+    items: [
+      "新增「快速模擬」模式：支援單局即時看盤與 10／30／100 局多核並行模擬，提供極速、平衡（輕量 MCTS）與深思（MCTS）三檔思考強度，並可指定隨機種子重現戰局。",
+      "內建完整逐步記錄器：記錄雙方手牌、所有出牌選擇與 AI 候選評分、戰鬥明細與每步盤面變化，模擬結束提供統計總表與完整 JSON 匯出。",
+    ],
+  },
+  {
+    ver: "v5.2.5",
+    date: "2026-12-25",
+    title: "僅軍團可插旗鐵律與版圖算子極簡化",
+    items: [
+      "確立基礎規則「僅正規軍團（國軍兵團、共軍野戰軍、日軍方面軍、地方四大軍閥軍團）可插控制旗」；卡牌明文規則優先凌駕基礎規則。",
+      "精簡地圖格算子呈現，僅顯示主官／兵種／XXXX 軍團標記與彩色兵力徽章，右側欄同步提供完整軍團與將領卡片。",
+    ],
+  },
+  {
+    ver: "v5.2.4",
+    date: "2026-12-24",
+    title: "全版圖動態軌條算子、四大軍閥軍團與國軍 AI v8",
+    items: [
+      "於版圖實時繪製所有動態軌條算子：政治局勢、通膨、戰略意志、回合與負傷歸隊、海空艦隊、地下黨、敢死隊，以及四大陣營軍團面板與待命 XXXX 軍團標記。",
+      "新增劇本 II 日軍三大方面軍與劇本 I 地方四大軍閥軍團（奉／晉／馮／桂，上限 10 兵力）編制與副將擋刀規則。",
+      "升級國軍電腦為 CRN 雙層搜尋 AI（Grandmaster v8），修正零步空轉與無效換兵。",
+    ],
+  },
+  {
+    ver: "v5.2.3",
+    date: "2026-12-23",
+    title: "全套 210 卡繁體中文術語統一與重製插畫同步",
+    items: [
+      "統一全套 210 張卡牌、600 DPI A1 版圖、規則書與網頁介面之繁體中文戰棋術語（行動點、移動力、兵力、意志、戰鬥修正等）。",
+      "同步更新 180 張重製版主牌與日軍／軍閥卡面插畫及 3 款專屬牌背。",
+    ],
+  },
+  {
+    ver: "v5.2",
+    date: "2026-12-23",
+    title: "全面抗戰七大交錯進軍軸與最高統帥斬首即時勝",
+    items: [
+      "劇本 II 日軍推進路線擴充為 7 條交錯合流軸（涵蓋 7 個登陸點直叩西安與重慶），推進卡採雙線推進、登陸後立即沿對應軸推 1 格，遇分叉路口由玩家（或雙人奇偶輪流）決定走向。",
+      "日軍初期（T1–3）享戰鬥 +2、中期（T4–5）+1、T6 起歸零；劇本 II 共同亡國底線改為日控 ≥9 省、重慶與西安同陷或雙方意志俱盡。",
+      "新增全三部曲共通「斬首即時勝」：蔣中正或毛澤東於激戰陣亡永久移出，即判對方直接獲勝。",
+      "統一全三部曲每回合手牌為 7 張；劇本 II 第 8 回合第 6 輪末固定翻出 J30《日本無條件投降*》並留第 7 輪搶城受降；新增日軍與軍閥翻牌專屬彈窗。",
+    ],
+  },
+  {
+    ver: "v5.0",
+    date: "2026-12-23",
+    title: "FTP 將領抽取杯、29+1 循環日軍牌組與 600 DPI 版圖",
+    items: [
+      "導入正統 FTP §10.61「將領抽取杯」盲抽登場，以及激戰（修正 ≥15）以「有色骰」直接判定將領陣亡／負傷與兵團副將擋刀規則。",
+      "日軍牌組改為 J01–J29 全混洗循環每輪必翻 ＋ J30 固定壓軸，新增兩棲登陸戰與登陸失敗退回抽取杯機制。",
+      "升級原生 600 DPI 版圖圖磚（2048px WebP、2.2× 放大），新增高對比控制旗、工事城垛、地下黨徽章、地點詳情檢視器與雙色骰動畫會戰視窗。",
+      "電腦觀戰改為「一個完整行動＝一步」並顯示雙方手牌與近期出牌；修築工事調整為固定 3 移動力（S09 為 2 移動力）。",
+    ],
+  },
+  {
+    ver: "v0.5",
+    date: "2026-12-22",
+    title: "三部曲網頁試玩版首發與全規則合規基準",
+    items: [
+      "上線《江山與民心 1927–1949》三大劇本完整引擎（210 張牌、90 位雙面將領）、深思型電腦對戰、同機雙人與電腦觀戰模式。",
+      "完成 P0＋P1 全規則合規修正、日軍海港補給與階段 5 統一損耗、歷史化插旗規則、單檔離線網頁版與 GitHub Pages 自動部屬。",
+    ],
+  },
+];
+
+function renderChangelogItems(expandAll = false) {
+  return CHANGELOG.map(
+    (entry, idx) =>
+      '<details class="cl-item"' +
+      (expandAll || idx === 0 ? " open" : "") +
+      '><summary class="cl-sum"><span class="cl-ver">' +
+      entry.ver +
+      "</span>" +
+      (entry.badge ? '<span class="cl-badge">' + entry.badge + "</span>" : "") +
+      '<span class="cl-title">' +
+      entry.title +
+      '</span><span class="cl-date">' +
+      entry.date +
+      '</span></summary><ul class="cl-list">' +
+      entry.items.map((it) => "<li>" + it + "</li>").join("") +
+      "</ul></details>",
+  ).join("");
+}
+
+function showChangelog() {
+  modal(
+    "版本更新說明 · 歷次更新紀錄",
+    '<p class="cl-modal-intro">目前版本 <b>' +
+      CHANGELOG[0].ver +
+      "</b>（" +
+      CHANGELOG[0].date +
+      '），以下依時間倒序列出每次重要規則、AI、版圖與介面更新內容。</p><div class="cl-modal-list">' +
+      renderChangelogItems(true) +
+      "</div>",
+  );
+}
+
 function lobby() {
   stop();
   simState = null;
@@ -272,6 +389,7 @@ function lobby() {
     '<section class="lobby"><header><div class="flex brand">' +
     seal +
     '<span class="brandname">歷史戰棋</span><em>TRILOGY</em></div><div class="tools">' +
+    tool("updates", "更新說明") +
     tool("guide", "新手指南") +
     tool("book", "規則書") +
     tool("card", "圖鑑") +
@@ -302,7 +420,7 @@ function lobby() {
             [
               "",
               "整合地方軍閥、圍剿蘇區，或率領紅軍突破封鎖，在西北建立根據地。",
-              "抵禦日軍四路進攻，保住抗戰大後方，並在日本投降時爭奪戰後主導權。",
+              "抵禦日軍七大交錯軸進攻，保住抗戰大後方，並在日本投降時爭奪戰後主導權。",
               "在通膨與策反之間守住長江防線，或發動三大戰役，揮師渡江。",
             ][i] +
             "</p></div>",
@@ -375,7 +493,13 @@ function lobby() {
           ? "單人對戰　·　" + side[3 - mode] + "由深思型電腦指揮"
           : "雙人對戰　·　換手時隱藏手牌") +
     (mode === 4 ? "" : "　·　自動儲存進度") +
-    "</div></div></section>";
+    '</div><section class="changelog" aria-label="版本更新說明"><div class="cl-head"><div class="cl-head-left"><span class="cl-heading">版本更新說明</span><span class="cl-cur">目前版本 ' +
+    CHANGELOG[0].ver +
+    '</span><span class="cl-sub">點選任一版本展開歷次更新內容</span></div>' +
+    btn("updates", "展開全部更新日誌", "cl-all-btn") +
+    '</div><div class="cl-body">' +
+    renderChangelogItems(false) +
+    "</div></section></div></section>";
   const seedEl = $("#simSeed");
   if (seedEl) {
     seedEl.oninput = (e) => {
@@ -385,8 +509,8 @@ function lobby() {
 }
 const intro = [
   "",
-  "國府須整合九省、維持 70 點意志，並阻止紅軍立足。中共須保有兩處補給根據地或省控章、十點正規軍力，且意志達 50 或政治軌偏紅。",
-  "國共禁止直接互攻。若重慶與西安同陷、日控達十一省或雙方意志俱盡，抗戰失敗。第八回合第五輪日本投降，第六輪爭奪受降地。",
+  "終局先判國府整合八省（≥8省含附蔣灰控、意志≥70且紅<2省），再判中共突圍立根（≥2省或≥1省且≥3有補給根據地、正規紅≥14、意志≥60且政治軌紅+3），否則比戰略總分。",
+  "國共禁止直接互攻。若重慶與西安同陷、日控達九省或雙方意志俱盡，抗戰失敗。第八回合第六輪末日本投降，第七輪爭奪受降地。",
   "中共需折合十省並攻克南京或上海。國府可守住京滬漢其中兩城及七省，或以折合省數追平中共。注意通膨和灰軍動搖。",
 ];
 function guide() {
@@ -891,19 +1015,19 @@ function boardMarkers() {
     </g>`;
   };
 
-  // 1. On-Map 16 Province Control Markers (placed inside dashed 186x186 boxes at ctrl_px, ctrl_py + 74)
+  // 1. On-Map 16 Province Control Markers (dashed 186x186 box at [ctrl_px - 93, ctrl_py - 60], center y = ctrl_py + 33)
   for (let z = 0; z < P.length; z++) {
     const owner = s.p[z];
     if (!owner || !factionStyle[owner]) continue;
     const pr = P[z],
       st = factionStyle[owner];
     const cx = pr.ctrl_px,
-      cy = pr.ctrl_py + 74 + 93;
+      cy = pr.ctrl_py + 33;
     mk.push(
       squareToken(
         cx,
         cy,
-        164,
+        172,
         st.fill,
         "#fff5d6",
         st.lbl + "控省",
@@ -945,7 +1069,7 @@ function boardMarkers() {
         totW = shown.length * sz + (shown.length - 1) * gap;
       shown.forEach((gid, idx) => {
         const gx = tcx - totW / 2 + idx * (sz + gap);
-        const gy = 6308;
+        const gy = 5970;
         mk.push(
           `<g class="bm-chip" transform="translate(${gx} ${gy})">
             <title>第 ${bt} 回合負傷歸隊：${L[gid].name}</title>
@@ -1953,7 +2077,7 @@ function cardOption(id) {
       "</b><small>" +
       id +
       " · " +
-      (E.forced(s, id) ? "強制事件" : v ? side[v] : "中立") +
+      (E.forced(s, id, s.q[0]?.h || 0) ? "強制事件" : v ? side[v] : "中立") +
       "</small>",
     "s" + v + (hand == id ? " sel" : ""),
   );
@@ -4200,6 +4324,7 @@ function command(k) {
   }
   if (cmd == "hideOfficers") return $(".officers")?.remove();
   if (cmd == "close") return dismiss();
+  if (cmd == "updates") return showChangelog();
   if (cmd == "guide") return guide();
   if (cmd == "book") return book();
   if (cmd == "counters") return counters(n || 1);

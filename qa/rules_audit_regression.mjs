@@ -335,13 +335,22 @@ check("Scenario II flips 1 IJA card every round (including T3 R1) and reshuffles
   sSolo.q = [];
   E.round(sSolo);
   assert.ok(sSolo.q.some((x) => x.k === "after"), "Solo-side round when opponent is out of cards MUST still schedule after() IJA flip");
-  // Also verify Scenario I flips 1 Warlord card EVERY round (including T1 R1!) and sets aiReveal
+  // Also verify Scenario I follows §4.1 cadence (T1-2 & T6-10 every 2 rounds, T3-5 every round)
   const sW1 = E.createGame(1, 0, 127);
   sW1.t = 1;
   sW1.r = 1;
   sW1.q = [];
   E.after(sW1);
-  assert.ok(sW1.q.some((x) => x.k === "auto" && x.id.startsWith("WA")), "Scenario I T1 R1 must flip a Warlord AI card every round");
+  assert.ok(!sW1.q.some((x) => x.k === "auto" && x.id.startsWith("WA")), "Scenario I T1 R1 must skip Warlord flip (every 2 rounds)");
+  sW1.r = 2;
+  sW1.q = [];
+  E.after(sW1);
+  assert.ok(sW1.q.some((x) => x.k === "auto" && x.id.startsWith("WA")), "Scenario I T1 R2 must flip a Warlord AI card");
+  sW1.t = 3;
+  sW1.r = 1;
+  sW1.q = [];
+  E.after(sW1);
+  assert.ok(sW1.q.some((x) => x.k === "auto" && x.id.startsWith("WA")), "Scenario I T3 R1 (peak) must flip a Warlord AI card every round");
 });
 
 // 20. Color-Die General Casualty Rule (6+6 = Killed permanently, 6+other = Wounded, Army Subordinate Shield, Anti-suicide)
@@ -672,6 +681,73 @@ check("Fast AI Simulation Mode records every step, card choices, candidate score
   assert.equal(parsedBatch.games.length, 2, "Chunked batch JSON parses cleanly with all games");
   assert.equal(parsedBatch.games[0].steps.length, batch.games[0].steps.length, "All per-step details preserved in batch JSON");
   assert.equal(parsedBatch.games[0].card_choices.length, batch.games[0].card_choices.length, "All card choices preserved in batch JSON");
+});
+
+// 27. Scenario I Balance & Bug-Fix Rules (Pol/Warlord/Commissar, E42 side-forced, no Sc1 spy/purge, Warlord integration, Victory hierarchy)
+check("Scenario I balance & bug-fix rules (Pol, E42, Warlord integration, Sc1 Victory)", () => {
+  // A. Warlord battles do NOT push Pol, and Commissar requires total>=6 & redFinal > oppFinal vs non-warlord
+  const sPol = E.createGame(1, 0, 180);
+  sPol.pol = 0;
+  sPol.b[82] = { s: 4, n: 0, g: 3, u: 0, l: ["W24"], a: 0, e: 0 };
+  sPol.bat = {
+    h: 2, i: 82, from: 76,
+    b: { s: 2, n: 4, g: 0, u: 0, l: ["C01"], a: 1, e: 0 },
+    a: [6, 5], d: [1, 1], mods: [5, 2],
+    total: 7, dr: [0, 0, 0, 0, 0], played: {}, dead: [], supplied: true,
+  };
+  E.resolve(sPol);
+  assert.equal(sPol.pol, 0, "Warlord battles must NOT shift Politics Track (even with Commissar)");
+
+  const sSmall = E.createGame(1, 0, 181);
+  sSmall.pol = 0;
+  sSmall.b[59] = { s: 1, n: 2, g: 0, u: 0, l: [], a: 0, e: 0 };
+  sSmall.bat = {
+    h: 2, i: 59, from: 63,
+    b: { s: 2, n: 2, g: 0, u: 0, l: ["C01"], a: 1, e: 0 },
+    a: [4, 5], d: [4, 1], mods: [5, 1],
+    total: 4, dr: [0, 0, 0, 0, 0], played: {}, dead: [], supplied: true,
+  };
+  E.resolve(sSmall);
+  assert.equal(sSmall.pol, 0, "Small battle (<6 SP) with tied dice must NOT trigger Commissar +1 Pol");
+
+  // B. E42 is only forced when held by CCP, NOT when held by KMT
+  const sE42 = E.createGame(1, 0, 182);
+  sE42.t = 8;
+  sE42.start = [0, 0, 0];
+  sE42.hand[1] = ["E42"];
+  const kmtOpts = E.playOptions(sE42, 1);
+  assert.ok(!kmtOpts.some((o) => o.act === "event" && o.id === "E42"), "KMT must NOT be forced to trigger CCP's E42");
+  assert.ok(kmtOpts.some((o) => o.act !== "event" && o.id === "E42"), "KMT must be allowed to play E42 for 3 OC");
+  sE42.hand[2] = ["E42"];
+  const ccpOpts = E.playOptions(sE42, 2);
+  assert.ok(ccpOpts.every((o) => o.act === "event" && o.id === "E42"), "CCP must still be forced to trigger E42 at T8+");
+
+  // C. No spy/purge in Scenario I
+  const sSpy = E.createGame(1, 0, 183);
+  sSpy.start = [0, 0, 0];
+  sSpy.hand[2] = ["S05"];
+  assert.ok(!E.playOptions(sSpy, 2).some((o) => o.act === "spy"), "Sc1 must not offer meaningless spy action");
+
+  // D. Loyal 0-unrest attached warlord skips extortion on routine WA card and flips empty gray flags to blue
+  const sWl = E.createGame(1, 0, 184);
+  sWl.f[86] = 4; // Empty Chongqing with gray flag
+  sWl.b[86] = { s: 0, n: 0, g: 0, u: 0, l: [], a: 0, e: 0 };
+  E.stance(sWl, 7, 1);
+  assert.equal(sWl.f[86], 1, "Attaching Southwest must flip empty gray flags in that theater to blue");
+  sWl.unrest[7] = 0;
+  sWl.q = [];
+  E.warlord(sWl, "WA16");
+  assert.ok(!sWl.q.some((x) => x.kind === "pay"), "0-unrest loyal warlord must not extort on routine WA card");
+
+  // E. Sc1 Victory hierarchy: KMT 8-province consolidation beats CCP; CCP 0-province survival no longer steals win
+  const sVic = E.createGame(1, 0, 185);
+  sVic.p = [3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0]; // KMT 8 prov, CCP 0 prov
+  sVic.sw = [0, 85, 65];
+  sVic.pol = 4;
+  sVic.b[63] = { s: 2, n: 15, g: 0, u: 0, l: ["C01"], a: 1, e: 0 };
+  sVic.f[63] = 2; sVic.f[62] = 2;
+  E.check(sVic, true, true);
+  assert.equal(sVic.end?.w, 1, "KMT 8-province consolidation (SW>=70, CCP<2 prov) must win at T10");
 });
 
 console.log(`ALL ${passed} RULES AUDIT REGRESSION TESTS PASSED!`);
