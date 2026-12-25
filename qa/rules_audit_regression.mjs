@@ -863,25 +863,28 @@ check("Scenario II Option 2 rules: spy/purge disabled, W16 move interrupt, SW ca
 });
 
 // 29. Scenario III Option 3 Deep Overhaul & Turn-10 C19 Taiwan Retreat Instant Victory
-check("Scenario III Option 3: C19 Turn-10 special card & anytime Taiwan Retreat victory, rebel spy requirement, CCP base cap 2+8, inf=2 rail half-MP, C38/C40 gating", () => {
-  // A. C19 set aside at T1 (71-card deck) and automatically dealt to KMT in Turn 10
+check("Scenario III Option 3: C19 shuffled in 72-card deck & Turn-10-only Taiwan Retreat victory, rebel spy requirement, CCP base cap 2+8, inf=2 rail half-MP, C38/C40 gating", () => {
+  // A. C19 is shuffled into the normal 72-card deck; event blocked in T1-T9 (usable for OC & discarded), unlocked in T10
   const s = E.createGame(3, 0, 2901);
-  assert.ok(!s.deck.includes("C19") && !s.hand[1].includes("C19") && !s.hand[2].includes("C19"), "C19 must not be shuffled into opening Sc3 deck");
+  const allCards = [...s.deck, ...s.hand[1], ...s.hand[2]];
+  assert.equal(allCards.length, 72, "Sc3 must use full 72-card main deck");
+  assert.ok(allCards.includes("C19"), "C19 must be shuffled into the Sc3 72-card deck");
+  s.t = 5;
+  s.start = [0, 0, 0];
+  s.hand[1] = ["C19"];
+  assert.ok(!E.eventLegal(s, "C19", 1), "C19 event must NOT be playable before Turn 10");
+  assert.ok(E.playOptions(s, 1).every((o) => o.act !== "event"), "playOptions must forbid C19 event before Turn 10");
+  assert.ok(E.playOptions(s, 1).some((o) => o.act === "go"), "C19 must still be playable for 3 OC in Turns 1-9");
   s.t = 10;
-  s.hand[1] = [];
-  s.hand[2] = [];
-  s.q = [];
-  E.deal(s);
-  assert.ok(s.hand[1].includes("C19"), "C19 must be dealt automatically to KMT at start of Turn 10");
-  assert.equal(s.hand[1].length, 7, "KMT Turn-10 hand must still total 7 cards including C19");
+  assert.ok(E.eventLegal(s, "C19", 1), "C19 event must unlock on Turn 10");
 
-  // B. C19 Turn-10 Taiwan Retreat: emergency sea evacuation + instant win when all 3 pillars met
+  // B. C19 Turn-10 Taiwan Retreat: emergency sea evacuation (+3) + C19 (+3) + base (2) = 8 Blue SP => instant win
   const sTw = E.createGame(3, 0, 2902);
   sTw.t = 10;
   sTw.sw[1] = 30;
   sTw.inf = 3;
   sTw.fleet = 42;
-  sTw.b[51] = { s: 1, n: 3, g: 0, u: 0, l: [], a: 0, e: 0 };
+  sTw.b[51] = { s: 1, n: 2, g: 0, u: 0, l: [], a: 0, e: 0 };
   sTw.f[51] = 1;
   sTw.b[42] = { s: 1, n: 5, g: 0, u: 0, l: ["K01"], a: 0, e: 0 };
   sTw.f[42] = 1;
@@ -892,7 +895,7 @@ check("Scenario III Option 3: C19 Turn-10 special card & anytime Taiwan Retreat 
   assert.ok(shanghaiOpt, "Shanghai port must be offered as C19 emergency evacuation origin");
   sTw.q = [];
   E.event(sTw, "C19", 1, shanghaiOpt);
-  // 3 + 3(C19) + 2(sea evac) = 8 Blue SP >= 8, K01+K03 on 51, fleet=51, sw=30>=25, inf=3<5 => instant win!
+  // 2 + 3(C19) + 3(sea evac) = 8 Blue SP >= 8, K01+K03 on 51, fleet=51, sw=30>=25, inf=3<5 => instant win!
   assert.equal(sTw.end?.w, 1, "Meeting all Taiwan Retreat conditions on Turn 10 must trigger immediate KMT win");
   assert.ok(sTw.end?.reason.includes("撤守台灣"), "Victory reason must identify Taiwan Retreat");
 
@@ -913,7 +916,7 @@ check("Scenario III Option 3: C19 Turn-10 special card & anytime Taiwan Retreat 
   // D. C19 playable in ANY Turn-10 interrupt window (e.g. enemy move interrupt) for instant win
   const sInt = E.createGame(3, 0, 2904);
   sInt.t = 10; sInt.sw[1] = 28; sInt.inf = 2; sInt.fleet = 48;
-  sInt.b[51] = { s: 1, n: 3, g: 0, u: 0, l: [], a: 0, e: 0 }; sInt.f[51] = 1;
+  sInt.b[51] = { s: 1, n: 2, g: 0, u: 0, l: [], a: 0, e: 0 }; sInt.f[51] = 1;
   sInt.b[48] = { s: 1, n: 4, g: 0, u: 0, l: ["K01"], a: 0, e: 0 }; sInt.f[48] = 1;
   sInt.hand[1] = ["C19"];
   const rt = { k: "react", window: "move", h: 1, march: { k: "march", h: 2, i: 30, mp: 6, path: [30] } };

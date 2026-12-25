@@ -441,7 +441,7 @@ function kmtEventScore(s, ctx, id) {
     C09: 60 + swLow,
     C22: Object.keys(s.spy).length ? 56 : 30,
     C02: 52 + swLow,
-    C21: 52 + swLow + (s.t >= 7 && s.b[51].n < 3 ? 12 : 0),
+    C21: 52 + swLow,
     C06: Object.keys(s.spy).length ? 46 : 34,
     C13: 48,
     C08: 44,
@@ -454,7 +454,7 @@ function kmtEventScore(s, ctx, id) {
     C04: 32,
     C24: 32,
     C23: 30,
-    C18: (s.t >= 8 || s.sw[1] < 45) && s.b[51].n < 6 ? 54 : s.sw[1] < 35 ? 32 : 8,
+    C18: s.sw[1] < 35 ? 32 : 8,
   };
   const map = s.sc == 1 ? sc1Power : s.sc == 2 ? sc2Power : sc3Power;
   if (map[id] !== undefined) return map[id];
@@ -557,7 +557,7 @@ function kmtEvaluate(s) {
     for (let c of yangtzeCore) score += pc(s, c) == 1 ? 42 : -54;
     if (town([41, 42], 2)) score -= 90;
     score -= Object.keys(s.spy).length * 28;
-    if (s.t >= 8 && pc(s, 51) == 1 && s.fleet > 0) {
+    if (s.t >= 10 && (s.hand[1].includes("C19") || s.perm.C19) && pc(s, 51) == 1 && s.fleet > 0) {
       let twBlue = (s.b[51].s == 1 ? s.b[51].n : 0) + (s.perm.C19 ? 0 : 3);
       let bestPortBlue = 0;
       for (let j of ids)
@@ -1035,7 +1035,6 @@ function kmtPriority(s, a, t, ctx) {
       sp(s, i) < 11
         ? 30
         : 0) +
-      (s.sc == 3 && i == 51 && s.t >= 7 && s.b[51].n < 3 && (ctx.p1 <= 7 || s.sw[1] < 52) ? 38 : 0) +
       (s.b[i].a && sp(s, i) < (s.sc == 3 ? 14 : 11) ? 20 : 0) +
       bestPull(ctx, i, sp(s, i) + 3, maxD) * 0.45 +
       (ctx.adjEnSp[i] > 0 ? 10 : 0) +
@@ -1150,7 +1149,7 @@ function evaluate(s, h) {
     return n;
   }
   let twDanger =
-    s.sc == 3 && s.t >= 8 && pc(s, 51) == 1 && s.fleet > 0 && s.sw[1] >= 25 && s.inf < 5
+    s.sc == 3 && s.t >= 10 && pc(s, 51) == 1 && s.fleet > 0 && s.sw[1] >= 25 && s.inf < 5
       ? Math.max(0, (s.b[51].s == 1 ? s.b[51].n : 0)) * 5
       : 0;
   let yangtzeBonus = s.sc == 3 && (pc(s, 41) == 2 || pc(s, 42) == 2) ? (h == 2 ? 42 : -42) : 0;
@@ -1173,7 +1172,7 @@ function cardOcTax(s, h, id, act, m) {
   else if (c.side == ownSide) tax += 2.2;
   if (c.side != "NEUTRAL" && c.side != ownSide) tax -= h == 1 ? 3.5 : 1.8;
   if (h == 1 && ["W06", "E02", "E05", "W02", "C07"].includes(id)) tax -= 5.5;
-  if (h == 1 && id == "C19") tax += 60;
+  if (h == 1 && id == "C19" && s.t >= 10) tax += 60;
   if (act == "go" && m && c.oc > m) tax += (c.oc - m) * 3.5;
   return tax;
 }

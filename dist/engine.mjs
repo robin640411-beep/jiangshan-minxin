@@ -261,7 +261,7 @@ export function createGame(sc = 1, mode = 1, seed = Date.now() >>> 0) {
   if (sc == 2) s.f[51] = 3;
   s.deck = shuffle(
     s,
-    main.filter((x) => (x[0] == "S" || x[0] == " EWC"[sc]) && !(sc == 3 && x == "C19")),
+    main.filter((x) => x[0] == "S" || x[0] == " EWC"[sc]),
   );
   if (sc == 1) {
     let a = shuffle(
@@ -727,10 +727,6 @@ function arrive(s) {
 }
 function deal(s) {
   s.stage = 2;
-  if (s.sc == 3 && s.t == 10 && !s.removed.includes("C19") && !s.hand[1].includes("C19") && !s.perm.C19) {
-    s.hand[1].push("C19");
-    log(s, "最終回合特殊卡：國府獲得 C19《國民政府遷台與海峽防線*》");
-  }
   let n = 7;
   for (let i = 0; i < n; i++) for (let h of [1, 2]) if (s.hand[h].length < n) draw(s, h);
   s.start = [0, 0, 0];
@@ -818,8 +814,8 @@ function finish(s, w, reason) {
 }
 export function evacMaxBlue(s, j) {
   if (!j || j == 51 || s.b[j].s != 1) return 0;
-  if (N[j].port && s.fleet > 0) return 2;
-  if (N[j].airport && s.air > 0 && s.inf <= 2) return 1;
+  if (N[j].port && s.fleet > 0) return 3;
+  if (N[j].airport && s.air > 0 && s.inf <= 2) return 2;
   return 0;
 }
 function evacToTaiwan(s, j) {
@@ -2583,6 +2579,7 @@ function eventLegal(s, id, h) {
   }[id];
   if (req && !req.some((x) => loc(s, x) && (at(loc(s, x)) || id == "E23"))) return false;
   if (
+    (id == "C19" && s.t < 10) ||
     (id == "C39" && s.t < 8) ||
     (id == "C40" && s.t < 6) ||
     (id == "C38" && (s.t < 5 || (s.pol < 4 && !(pc(s, 14) == 2 && pc(s, 19) == 2) && supply(s, 1).has(17)))) ||
