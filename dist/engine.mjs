@@ -261,7 +261,7 @@ export function createGame(sc = 1, mode = 1, seed = Date.now() >>> 0) {
   if (sc == 2) s.f[51] = 3;
   s.deck = shuffle(
     s,
-    main.filter((x) => x[0] == "S" || x[0] == " EWC"[sc]),
+    main.filter((x) => (x[0] == "S" || x[0] == " EWC"[sc]) && !(sc == 3 && x == "C19")),
   );
   if (sc == 1) {
     let a = shuffle(
@@ -297,7 +297,7 @@ function setSW(s, h, n, big = false) {
     n += n > 0 ? 2 : -3;
     log(s, side[h] + "氣勢翻轉");
   }
-  s.sw[h] = Math.min(120, Math.max(h == 1 && s.perm.C19 && pc(s, 51) == 1 ? 15 : 0, s.sw[h] + n));
+  s.sw[h] = Math.min(120, Math.max(0, s.sw[h] + n));
   log(s, side[h] + "意志 " + (n > 0 ? "+" : "") + n);
 }
 function politics(s, n) {
@@ -309,7 +309,7 @@ function inflation(s, n) {
   s.air = Math.min(s.air, airMax(s));
 }
 const airMax = (s) =>
-  s.sc == 1 ? 1 : s.sc == 2 ? (s.perm.W01 ? 2 : 1) + +!!s.perm.W10 : [3, 3, 2, 1, 1, 1][s.inf];
+  s.sc == 1 ? 1 : s.sc == 2 ? (s.perm.W01 ? 2 : 1) + +!!s.perm.W10 : [3, 3, 2, 2, 1, 1][s.inf];
 function stance(s, z, v) {
   if (s.stance[z] == 2) return;
   s.stance[z] = v;
@@ -468,7 +468,7 @@ function rebel(s, i, fullCity = true) {
     let esc = land[i].find((j) => (!s.b[j].s || s.b[j].s == 1) && pc(s, j) == 1);
     if (esc) {
       let blueStack = blank(1, b.n, 0, 0);
-      blueStack.a = b.a;
+      blueStack.a = s.b[esc].a ? 0 : b.a;
       blueStack.e = b.e;
       blueStack.l = b.l;
       b.n = 0;
@@ -552,7 +552,7 @@ export const forced = (s, id, h = 0) =>
     E01: s.t >= 5,
     E42: h != 1 && (s.t >= 8 || s.unrest[0] >= 2),
     W01: s.t >= 5,
-    C07: s.t >= 7 && s.inf >= 3,
+    C07: s.t >= 7 && s.inf >= 4,
     C25: true,
   })[id] || false;
 function spend(s, h, id, event = false) {
@@ -621,12 +621,12 @@ function reinforce(s) {
   let ccpNodes = ids.filter(
     (i) => pc(s, i) == 2 && sup2.has(i) && (i == s.cap[2] || capitals.includes(i) || N[i].base_area),
   );
-  if (s.sc == 1 || s.sc == 2) {
+  {
     let capNode = ccpNodes.filter((i) => i == s.cap[2]);
     let others = ccpNodes
       .filter((i) => i != s.cap[2])
       .sort((a, b) => sp(s, b) - sp(s, a) || +!!s.b[b].l.length - +!!s.b[a].l.length)
-      .slice(0, s.sc == 1 ? 4 : 6);
+      .slice(0, s.sc == 1 ? 4 : s.sc == 2 ? 6 : 8);
     ccpNodes = [...capNode, ...others];
   }
   for (let i of ccpNodes) {
@@ -727,6 +727,10 @@ function arrive(s) {
 }
 function deal(s) {
   s.stage = 2;
+  if (s.sc == 3 && s.t == 10 && !s.removed.includes("C19") && !s.hand[1].includes("C19") && !s.perm.C19) {
+    s.hand[1].push("C19");
+    log(s, "最終回合特殊卡：國府獲得 C19《國民政府遷台與海峽防線*》");
+  }
   let n = 7;
   for (let i = 0; i < n; i++) for (let h of [1, 2]) if (s.hand[h].length < n) draw(s, h);
   s.start = [0, 0, 0];
@@ -812,6 +816,72 @@ function finish(s, w, reason) {
   s.stage = 6;
   log(s, reason);
 }
+export function evacMaxBlue(s, j) {
+  if (!j || j == 51 || s.b[j].s != 1) return 0;
+  if (N[j].port && s.fleet > 0) return 2;
+  if (N[j].airport && s.air > 0 && s.inf <= 2) return 1;
+  return 0;
+}
+function evacToTaiwan(s, j) {
+  let maxB = evacMaxBlue(s, j);
+  if (!maxB && !s.b[j]?.l.includes("K01")) return;
+  let src = s.b[j];
+  let takeBlue = Math.min(maxB, src.n);
+  let moving = blank(1, takeBlue, 0, 0);
+  src.n -= takeBlue;
+  let moveLs = src.l.filter((x) => x == "K01" || x[0] == "K");
+  if (!moveLs.length && !num(src)) moveLs = [...src.l];
+  moving.l = moveLs;
+  src.l = src.l.filter((x) => !moveLs.includes(x));
+  if (!num(src)) {
+    if (!s.b[51].a && src.a) moving.a = src.a;
+    if (src.e > 0) moving.e = 1;
+    Object.assign(src, blank());
+  } else {
+    cleanArmy(s, src);
+  }
+  join(s, 51, moving);
+  log(s, name(j) + "緊急海空撤運 " + takeBlue + " 藍軍赴台");
+}
+export function taiwanVictoryReady(s) {
+  return (
+    s.sc == 3 &&
+    s.t >= 10 &&
+    pc(s, 51) == 1 &&
+    s.b[51].s == 1 &&
+    s.b[51].n >= 8 &&
+    (s.b[51].l.includes("K01") || s.b[51].l.includes("K03")) &&
+    s.back.K01 != 999 &&
+    s.fleet > 0 &&
+    s.sw[1] >= 25 &&
+    s.inf < 5
+  );
+}
+export function canTaiwanEvacWin(s, excludeId = 0) {
+  if (
+    s.sc != 3 ||
+    s.t < 10 ||
+    pc(s, 51) != 1 ||
+    s.b[51].s == 2 ||
+    s.back.K01 == 999 ||
+    !s.fleet ||
+    s.sw[1] < 25 ||
+    s.inf >= 5
+  )
+    return false;
+  let baseBlue = (s.b[51].s == 1 ? s.b[51].n : 0) + (s.perm.C19 ? 0 : 3);
+  let baseLeader = s.b[51].l.includes("K01") || s.b[51].l.includes("K03") || s.back.K03 != 999;
+  if (baseBlue >= 8 && baseLeader) return true;
+  for (let j of mine(s, 1)) {
+    if (j == 51 || j == excludeId) continue;
+    let mb = evacMaxBlue(s, j);
+    if (!mb && !s.b[j].l.includes("K01")) continue;
+    let addB = Math.min(mb, s.b[j].n);
+    let hasL = baseLeader || s.b[j].l.includes("K01");
+    if (baseBlue + addB >= 8 && hasL) return true;
+  }
+  return false;
+}
 function check(s, final = false, atEnd = false) {
   if (s.end) return;
   let { p, red, val, town } = scores(s),
@@ -829,6 +899,7 @@ function check(s, final = false, atEnd = false) {
     if (p[2] >= 5 && s.pol >= 5) return win(2, "革命形勢成熟");
   }
   if (s.sc == 3) {
+    if (s.t >= 10 && s.perm.C19 && taiwanVictoryReady(s)) return win(1, "撤守台灣 · 保全海峽防線");
     if (town(ca, 2) >= 5 && p[2] >= 11) return win(2, "攻克五大城並控制十一省");
     if (town([...ca, 76, 2], 1) == 8 && p[1] >= 12) return win(1, "統一全國");
   }
@@ -840,6 +911,7 @@ function check(s, final = false, atEnd = false) {
       return win(2, "突圍立根成功");
   }
   if (s.sc == 3) {
+    if (s.perm.C19 && taiwanVictoryReady(s)) return win(1, "撤守台灣 · 保全海峽防線");
     if (val[2] >= 10 && town([41, 42], 2)) return win(2, "渡江決勝");
     if ((town([41, 42, 56], 1) >= 2 && p[1] >= 7) || val[1] >= val[2]) return win(1, "守住長江防線");
     return win(a == b ? 0 : a > b ? 1 : 2, "南北對峙，意志決勝");
@@ -918,13 +990,14 @@ function close(s) {
   let d = Math.abs(s.pol),
     v = d >= 5 ? 4 : d >= 3 ? 2 : d ? 1 : 0;
   setSW(s, s.pol > 0 ? 2 : 1, v);
-  if (s.sc == 1) {
+  if (s.sc != 2) {
     if (d >= 3) setSW(s, s.pol > 0 ? 1 : 2, -Math.ceil(v / 2));
   } else if (s.pol >= 3) setSW(s, 1, -v);
   if (
     s.sc == 3 &&
+    s.t >= 6 &&
     s.river &&
-    (s.sw[1] < 45 || s.inf >= 4 || s.pol >= 5) &&
+    (s.sw[1] < 40 || s.inf >= 4 || s.pol >= 5) &&
     roll(s) + +(s.inf == 5) + +(s.pol >= 5) >= 10
   ) {
     s.river = false;
@@ -1189,15 +1262,16 @@ function playOptions(s, h) {
         }
       if (n >= 2 && h == 2 && s.sc == 3 && spy.length < 4)
         for (let i of ids)
-          if (pc(s, i) == 1 && N[i].terrain == "city" && !s.spy[i] && !tag(s, s.b[i], "監軍"))
+          if (pc(s, i) == 1 && N[i].terrain == "city" && !s.spy[i] && !s.temp["purged" + i] && !tag(s, s.b[i], "監軍"))
             a.push(site(i, "地下黨滲透", { act: "spy" }));
       if (n >= 2 && h == 1 && s.sc == 3) for (let i of spy) a.push(site(i, "清剿地下黨", { act: "purge" }));
       if (n >= 2 && h == 2 && s.sc == 3)
         for (let i of enemyBlue)
           if (
-            (s.b[i].g || s.spy[i] || (s.pol >= 5 && !supply(s, 1).has(i))) &&
+            (s.spy[i] || (s.b[i].g && !supply(s, 1).has(i) && (s.sw[1] < 50 || s.pol >= 4))) &&
+            !s.temp["reb" + i] &&
             !tag(s, s.b[i], "監軍") &&
-            !(i == 51 && s.perm.C19)
+            !(i == 51 && (s.perm.C19 || !s.spy[i]))
           )
             a.push(site(i, "策反　+" + agitation(s, i) + " / " + (14 - n), { act: "rebel" }));
       if (h == 1 && s.inf && !s.temp.lower && n >= (s.pol <= -3 ? 2 : 3))
@@ -1250,6 +1324,7 @@ function doPlay(s, h, a) {
       break;
     case "purge":
       delete s.spy[i];
+      s.temp["purged" + i] = 1;
       if (b.s == 1 && (b.a || tag(s, b, "監軍"))) unrest(s, Z(i), -1);
       break;
     case "lower":
@@ -1259,13 +1334,19 @@ function doPlay(s, h, a) {
     case "rebel": {
       let d = roll(s) + agitation(s, i) - (14 - n);
       delete s.spy[i];
+      s.temp["reb" + i] = 1;
       log(s, name(i) + "策反差值 " + d);
       if (d < 0) setSW(s, 1, 2);
-      else if (d >= 2) {
+      else if (d >= 2 && (b.g >= b.n || b.n < 3)) {
         rebel(s, i);
         setSW(s, 1, -5, true);
         setSW(s, 2, 4, true);
         politics(s, 1);
+      } else if (d >= 2) {
+        rebel(s, i, false);
+        openGate(s, i);
+        setSW(s, 1, -3);
+        setSW(s, 2, 2);
       } else openGate(s, i);
       break;
     }
@@ -1368,7 +1449,7 @@ function moves(s, t) {
       rail(s, i, j) &&
       pc(s, j) == h &&
       pc(s, i) == h &&
-      (h != 1 || s.inf < 2) &&
+      (h != 1 || s.inf < (s.sc == 3 ? 3 : 2)) &&
       !t.rain &&
       !(h == 1 && s.temp.noRail)
     )
@@ -2223,6 +2304,14 @@ function settle(s, x, j) {
 function reactable(s, t, id) {
   let { window: w, h } = t,
     c = C[id];
+  if (id == "C19")
+    return (
+      h == 1 &&
+      s.sc == 3 &&
+      s.t >= 10 &&
+      ["move", "pre", "post", "result"].includes(w) &&
+      canTaiwanEvacWin(s, s.bat?.i || 0)
+    );
   if (c.category != "interrupt" || (c.side != "NEUTRAL" && c.side != (h == 1 ? "KMT" : "CCP"))) return false;
   let x = s.bat,
     i = x?.i || 0,
@@ -2267,7 +2356,7 @@ function reactable(s, t, id) {
     W22: jp,
     W25: jp && z == 1,
     W35: jp && z == 1,
-    C16: !atk && (roads[edge(i, x.from)]?.includes("yangtze") || (loc(s, "W05") && Z(loc(s, "W05")) == z)),
+    C16: !atk && (roads[edge(i, x.from)]?.includes("yangtze") || [2, 3, 4].includes(z)),
     C17: canAir(s, i),
     C20: x.sea && [51, 74].includes(i),
     C29: [2, 3].includes(z) && [x.b, s.b[i]].some((b) => b.e || b.l.includes("K13")),
@@ -2282,6 +2371,22 @@ function interrupt(s, t, a) {
     h = t.h,
     x = s.bat;
   spend(s, h, id, true);
+  if (id == "C19") {
+    s.perm.C19 = 1;
+    occupy(s, 51, 1, 3);
+    if (s.back.K03 != 999) place(s, "K03", 51);
+    if (s.fleet) s.fleet = 51;
+    s.air = Math.max(1, s.air);
+    let bestPort = by(
+      mine(s, 1).filter(
+        (j) => j != 51 && j != (s.bat?.i || 0) && (evacMaxBlue(s, j) > 0 || s.b[j].l.includes("K01")),
+      ),
+      (j) => Math.min(evacMaxBlue(s, j), s.b[j].n) + (s.b[j].l.includes("K01") ? 10 : 0),
+    );
+    if (bestPort) evacToTaiwan(s, bestPort);
+    if (taiwanVictoryReady(s)) return finish(s, 1, "撤守台灣 · 保全海峽防線");
+    return;
+  }
   if (t.window == "ai") {
     s.round.interrupt = id;
     return;
@@ -2448,6 +2553,7 @@ function eventLegal(s, id, h) {
     C02: () => h == 1 || [61, 90].some((i) => a[i].s == 1),
     C13: () => [41, 30, 10].some(free),
     C15: () => [30, 39].some(free),
+    C19: () => h == 1 && pc(s, 51) == 1 && a[51].s != 2,
     C21: () => [42, 28, 51].some(free),
     C23: () => own.some((j) => N[j].terrain == "plain" || N[j].rail_hub),
     C26: () => [2, 3].some(free),
@@ -2478,7 +2584,8 @@ function eventLegal(s, id, h) {
   if (req && !req.some((x) => loc(s, x) && (at(loc(s, x)) || id == "E23"))) return false;
   if (
     (id == "C39" && s.t < 8) ||
-    (id == "C38" && s.pol < 3 && ![14, 19].some((i) => pc(s, i) == 2)) ||
+    (id == "C40" && s.t < 6) ||
+    (id == "C38" && (s.t < 5 || (s.pol < 4 && !(pc(s, 14) == 2 && pc(s, 19) == 2) && supply(s, 1).has(17)))) ||
     (id == "E17" && s.flip.K05) ||
     (id == "E16" && !mine(s, 1).some((i) => [4, 7].includes(Z(i))))
   )
@@ -3090,7 +3197,7 @@ function event(s, id, h, a = {}) {
       break;
     case "C12":
       add(78, 3);
-      go(["K09"], { target: 76, winTarget: 76, bonus: 1, onWin: [5] });
+      go(["K09"], { target: 76, winTarget: 76, bonus: 2, onWin: [6, -1] });
       break;
     case "C13":
       if (!i) return choose([41, 30, 10].filter(friendly));
@@ -3101,6 +3208,7 @@ function event(s, id, h, a = {}) {
     case "C14":
       inf(-2);
       pol(1);
+      sw(3);
       s.perm.finance = 1;
       break;
     case "C15":
@@ -3111,15 +3219,30 @@ function event(s, id, h, a = {}) {
       break;
     case "C18":
       if (!i) return choose(own.filter((j) => N[j].port && j != 51));
-      if (friendly(51)) join(s, 51, take(s, s.b[i], 8));
+      if (friendly(51)) {
+        let mv = take(s, s.b[i], 8);
+        if (s.b[51].a && mv.a) mv.a = 0;
+        join(s, 51, mv);
+      }
       break;
-    case "C19":
-      mark(51, 3);
-      lead("K03", 51);
-      s.fleet = 51;
-      s.air = Math.max(1, s.air);
-      sw(0);
+    case "C19": {
+      if (!i && !a.stay) {
+        mark(51, 3);
+        lead("K03", 51);
+        if (s.fleet) s.fleet = 51;
+        s.air = Math.max(1, s.air);
+        let evacs = mine(s, 1).filter((j) => j != 51 && (evacMaxBlue(s, j) > 0 || s.b[j].l.includes("K01")));
+        if (evacs.length)
+          return choose([
+            ...evacs.map((j) => site(j, "緊急撤運主力赴台")),
+            op("直接就地固守台灣", { stay: 1 }),
+          ]);
+      } else if (i && s.b[i].s == 1) {
+        evacToTaiwan(s, i);
+      }
+      if (taiwanVictoryReady(s)) finish(s, 1, "撤守台灣 · 保全海峽防線");
       break;
+    }
     case "C21":
       if (!i) return choose([42, 28, 51].filter(friendly));
       add(i, 3);

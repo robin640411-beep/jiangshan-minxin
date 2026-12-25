@@ -9,7 +9,7 @@ const code = fs
 const E = Function(
   "D",
   code.replace(/^import .+\n/, "").replace(/export /g, "") +
-    "\nreturn {N,M,L,C,P,ids,sp,pc,edge,roads,createGame,applyAction,legalActions,supply,moves,march,mods,battle,escape,resolve,applyLoss,settle,event,interrupt,reactable,warlord,japan,reinforce,arrive,round,after,nextRound,check,join,take,dip,grayStrike,playOptions,canAir,run,stance,put,ensureWarlordArmy,warlordArmyZones,warlordArmyNames,close,pcOpts,ijaDeploy,ijaExecuteMove,setSW,scores,province,canUseCardFlag}",
+    "\nreturn {N,M,L,C,P,ids,sp,pc,edge,roads,createGame,applyAction,legalActions,supply,moves,march,mods,battle,escape,resolve,applyLoss,settle,event,interrupt,reactable,warlord,japan,reinforce,arrive,deal,eventLegal,round,after,nextRound,check,join,take,dip,grayStrike,playOptions,canAir,run,stance,put,ensureWarlordArmy,warlordArmyZones,warlordArmyNames,close,pcOpts,ijaDeploy,ijaExecuteMove,setSW,scores,province,canUseCardFlag,taiwanVictoryReady,canTaiwanEvacWin,evacMaxBlue}",
 )(D);
 
 let passed = 0;
@@ -860,6 +860,102 @@ check("Scenario II Option 2 rules: spy/purge disabled, W16 move interrupt, SW ca
   E.event(sW42, "W42", 2);
   assert.equal(Object.keys(sW42.spy).length, 0, "W42 must not place inert spy in Sc2");
   assert.equal(sW42.b[29].u, 1, "W42 must add 1 guerrilla at 29 instead of spy");
+});
+
+// 29. Scenario III Option 3 Deep Overhaul & Turn-10 C19 Taiwan Retreat Instant Victory
+check("Scenario III Option 3: C19 Turn-10 special card & anytime Taiwan Retreat victory, rebel spy requirement, CCP base cap 2+8, inf=2 rail half-MP, C38/C40 gating", () => {
+  // A. C19 set aside at T1 (71-card deck) and automatically dealt to KMT in Turn 10
+  const s = E.createGame(3, 0, 2901);
+  assert.ok(!s.deck.includes("C19") && !s.hand[1].includes("C19") && !s.hand[2].includes("C19"), "C19 must not be shuffled into opening Sc3 deck");
+  s.t = 10;
+  s.hand[1] = [];
+  s.hand[2] = [];
+  s.q = [];
+  E.deal(s);
+  assert.ok(s.hand[1].includes("C19"), "C19 must be dealt automatically to KMT at start of Turn 10");
+  assert.equal(s.hand[1].length, 7, "KMT Turn-10 hand must still total 7 cards including C19");
+
+  // B. C19 Turn-10 Taiwan Retreat: emergency sea evacuation + instant win when all 3 pillars met
+  const sTw = E.createGame(3, 0, 2902);
+  sTw.t = 10;
+  sTw.sw[1] = 30;
+  sTw.inf = 3;
+  sTw.fleet = 42;
+  sTw.b[51] = { s: 1, n: 3, g: 0, u: 0, l: [], a: 0, e: 0 };
+  sTw.f[51] = 1;
+  sTw.b[42] = { s: 1, n: 5, g: 0, u: 0, l: ["K01"], a: 0, e: 0 };
+  sTw.f[42] = 1;
+  sTw.q = [];
+  E.event(sTw, "C19", 1);
+  assert.equal(sTw.q[0]?.kind, "event", "C19 must prompt emergency port/airport evacuation choice");
+  const shanghaiOpt = sTw.q[0].opts.find((o) => o.i === 42);
+  assert.ok(shanghaiOpt, "Shanghai port must be offered as C19 emergency evacuation origin");
+  sTw.q = [];
+  E.event(sTw, "C19", 1, shanghaiOpt);
+  // 3 + 3(C19) + 2(sea evac) = 8 Blue SP >= 8, K01+K03 on 51, fleet=51, sw=30>=25, inf=3<5 => instant win!
+  assert.equal(sTw.end?.w, 1, "Meeting all Taiwan Retreat conditions on Turn 10 must trigger immediate KMT win");
+  assert.ok(sTw.end?.reason.includes("撤守台灣"), "Victory reason must identify Taiwan Retreat");
+
+  // C. Missing any condition (SW < 25, inf == 5, Blue < 8, or !fleet) must NOT win
+  for (const [mut, msg] of [
+    [(x) => { x.sw[1] = 24; }, "SW < 25 must block Taiwan Retreat win"],
+    [(x) => { x.inf = 5; }, "Inflation 5 must block Taiwan Retreat win"],
+    [(x) => { x.fleet = 0; }, "No coastal fleet must block Taiwan Retreat win"],
+    [(x) => { x.b[51].n = 7; }, "Fewer than 8 Blue SP on Taiwan must block Taiwan Retreat win"],
+  ]) {
+    const x = E.createGame(3, 0, 2903);
+    x.t = 10; x.perm.C19 = 1; x.sw[1] = 30; x.inf = 2; x.fleet = 51;
+    x.b[51] = { s: 1, n: 8, g: 0, u: 0, l: ["K01", "K03"], a: 1, e: 0 }; x.f[51] = 1;
+    mut(x);
+    assert.ok(!E.taiwanVictoryReady(x), msg);
+  }
+
+  // D. C19 playable in ANY Turn-10 interrupt window (e.g. enemy move interrupt) for instant win
+  const sInt = E.createGame(3, 0, 2904);
+  sInt.t = 10; sInt.sw[1] = 28; sInt.inf = 2; sInt.fleet = 48;
+  sInt.b[51] = { s: 1, n: 3, g: 0, u: 0, l: [], a: 0, e: 0 }; sInt.f[51] = 1;
+  sInt.b[48] = { s: 1, n: 4, g: 0, u: 0, l: ["K01"], a: 0, e: 0 }; sInt.f[48] = 1;
+  sInt.hand[1] = ["C19"];
+  const rt = { k: "react", window: "move", h: 1, march: { k: "march", h: 2, i: 30, mp: 6, path: [30] } };
+  assert.ok(E.reactable(sInt, rt, "C19"), "C19 must be reactable during CCP action in Turn 10 when victory ready");
+  E.interrupt(sInt, rt, { id: "C19" });
+  assert.equal(sInt.end?.w, 1, "Interrupting with C19 in Turn 10 must immediately win for KMT");
+
+  // E. Rebel exploit fixed: supplied city with gray troops & NO spy marker cannot be rebelled
+  const sReb = E.createGame(3, 0, 2905);
+  sReb.start = [0, 0, 0];
+  sReb.b[41] = { s: 1, n: 6, g: 1, u: 0, l: ["K02"], a: 1, e: 0 }; sReb.f[41] = 1;
+  delete sReb.spy[41];
+  sReb.hand[2] = ["S05"];
+  assert.ok(!E.playOptions(sReb, 2).some((o) => o.act === "rebel" && o.i === 41), "Supplied Nanjing without spy marker must NOT be rebellable");
+  sReb.spy[41] = 1;
+  assert.ok(E.playOptions(sReb, 2).some((o) => o.act === "rebel" && o.i === 41), "City with spy marker must be rebellable");
+
+  // F. Sc3 CCP fixed base reinforcement cap is 2 + 8 = 10
+  const sr = E.createGame(3, 0, 2906);
+  sr.b = sr.b.map(() => ({ s: 0, n: 0, g: 0, u: 0, l: [], a: 0, e: 0 }));
+  sr.f = Array(91).fill(0); sr.p = Array(16).fill(0); sr.cap[2] = 76;
+  const cNodes = [76, ...E.ids.filter((i) => i !== 76 && (E.N[i].base_area || [2, 10, 17, 22, 26, 34, 41, 44, 48, 56, 61, 59, 69, 70, 78, 84].includes(i)))];
+  for (const i of E.ids) { sr.b[i].s = 2; sr.b[i].n = 0; sr.f[i] = 2; }
+  for (const i of cNodes) sr.b[i].n = 1;
+  sr.q = [];
+  E.reinforce(sr);
+  const added = E.ids.reduce((acc, i) => acc + (sr.b[i].s === 2 ? sr.b[i].n : 0), 0) - cNodes.length;
+  assert.equal(added, 10, "Sc3 CCP fixed base reinforcement cap must be 2 + 8 = 10");
+
+  // G. Sc3 KMT rail half-MP preserved at inf=2, disabled at inf=3; C38 & C40 gated in early turns
+  const sInf = E.createGame(3, 0, 2907);
+  sInf.inf = 2;
+  sInf.b[41] = { s: 1, n: 3, g: 0, u: 0, l: ["K06"], a: 0, e: 0 };
+  sInf.f[41] = 1; sInf.f[42] = 1; sInf.b[42] = { s: 0, n: 0, g: 0, u: 0, l: [], a: 0, e: 0 };
+  assert.ok(E.moves(sInf, { h: 1, i: 41, mp: 6, path: [41], has: true }).some((m) => m.j === 42 && m.c === 0.5), "Sc3 KMT must keep 0.5 MP rail movement at inf=2");
+  sInf.inf = 3;
+  assert.ok(!E.moves(sInf, { h: 1, i: 41, mp: 6, path: [41], has: true }).some((m) => m.j === 42 && m.c === 0.5), "Sc3 KMT must lose 0.5 MP rail movement at inf=3");
+
+  const sEarly = E.createGame(3, 0, 2908);
+  sEarly.t = 2;
+  assert.ok(!E.eventLegal(sEarly, "C38", 2), "C38 Beiping Peaceful Liberation must not fire on Turn 2");
+  assert.ok(!E.eventLegal(sEarly, "C40", 2), "C40 Yangtze Fleet Uprising must not fire on Turn 2");
 });
 
 console.log(`ALL ${passed} RULES AUDIT REGRESSION TESTS PASSED!`);

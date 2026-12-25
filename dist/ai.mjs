@@ -19,6 +19,9 @@ import {
   agitation,
   getPlayerView,
   forecast,
+  taiwanVictoryReady,
+  canTaiwanEvacWin,
+  evacMaxBlue,
 } from "./engine.mjs";
 
 const objective = [41, 42, 56, 69, 86, 17, 2, 76, 63, 10, 30, 78, 34, 26, 61, 22, 51],
@@ -425,27 +428,33 @@ function kmtEventScore(s, ctx, id) {
     W05: 34,
     W04: 20,
   };
-  const swLow = s.sc == 3 && !s.perm.C19 && s.sw[1] < 50 ? 22 : 0;
+  const swLow = s.sc == 3 && s.sw[1] < 45 ? 18 : 0;
   const sc3Power = {
-    C19: 145, // SW FLOOR 15!! ABSOLUTE MUST-PLAY!
-    C14: s.inf >= 2 ? 72 : 44,
+    C19: canTaiwanEvacWin(s)
+      ? ctx.p1 >= 8 && [41, 42, 56].every((c) => pc(s, c) == 1)
+        ? 45
+        : 520
+      : s.t >= 10 && s.r >= 5
+        ? 65
+        : 22,
+    C14: s.inf >= 3 ? 78 : s.inf == 2 ? 56 : 30,
     C09: 60 + swLow,
-    C22: Object.keys(s.spy).length ? 56 : 32,
+    C22: Object.keys(s.spy).length ? 56 : 30,
     C02: 52 + swLow,
-    C21: 52 + swLow,
+    C21: 52 + swLow + (s.t >= 7 && s.b[51].n < 3 ? 12 : 0),
     C06: Object.keys(s.spy).length ? 46 : 34,
-    C13: 46,
+    C13: 48,
     C08: 44,
     C05: 44 + swLow,
     C10: 42 + swLow,
     C11: 42 + swLow,
-    C12: 40 + swLow,
-    C15: 36,
+    C12: 44 + swLow,
+    C15: 38,
     C03: 34,
     C04: 32,
     C24: 32,
-    C23: 28,
-    C18: s.sw[1] < 35 ? 30 : 4,
+    C23: 30,
+    C18: (s.t >= 8 || s.sw[1] < 45) && s.b[51].n < 6 ? 54 : s.sw[1] < 35 ? 32 : 8,
   };
   const map = s.sc == 1 ? sc1Power : s.sc == 2 ? sc2Power : sc3Power;
   if (map[id] !== undefined) return map[id];
@@ -537,18 +546,27 @@ function kmtEvaluate(s) {
     if (land[86].some((j) => s.b[j].s == 3 && sp(s, j) >= 4)) score -= 32;
     if (pc(s, 78) == 3 && pc(s, 86) == 3) score -= 750;
   } else {
-    // Sc3: Active empire + Yangtze defense + SW survival + C19 floor!
+    // Sc3: Active empire + Yangtze defense + SW survival + Turn 8-10 Taiwan Retreat readiness!
     score += (val[1] - val[2]) * 18;
-    score += s.sw[1] * 3.3 - s.sw[2] * 0.45;
-    if (s.perm.C19 && pc(s, 51) == 1) score += 210;
-    if (s.sw[1] < 45 && !(s.perm.C19 && pc(s, 51) == 1)) score -= (45 - s.sw[1]) * 9.0;
+    score += s.sw[1] * 2.8 - s.sw[2] * 0.55;
+    if (s.sw[1] < 35) score -= (35 - s.sw[1]) * 11.0;
     score += p[1] * 15 - p[2] * 13;
-    if (p[1] >= 7 && town([41, 42, 56], 1) >= 2 && !town([41, 42], 2)) score += 75;
+    if (p[1] >= 7 && town([41, 42, 56], 1) >= 2 && !town([41, 42], 2)) score += 85;
     score += -s.pol * 11;
-    score -= Math.max(0, s.inf - 1) * 14 + Math.max(0, s.inf - 2) * 65;
-    for (let c of yangtzeCore) score += pc(s, c) == 1 ? 42 : -58;
-    if (town([41, 42], 2)) score -= 95;
-    score -= Object.keys(s.spy).length * 26;
+    score -= Math.max(0, s.inf - 2) * 22 + Math.max(0, s.inf - 3) * 75;
+    for (let c of yangtzeCore) score += pc(s, c) == 1 ? 42 : -54;
+    if (town([41, 42], 2)) score -= 90;
+    score -= Object.keys(s.spy).length * 28;
+    if (s.t >= 8 && pc(s, 51) == 1 && s.fleet > 0) {
+      let twBlue = (s.b[51].s == 1 ? s.b[51].n : 0) + (s.perm.C19 ? 0 : 3);
+      let bestPortBlue = 0;
+      for (let j of ids)
+        if (j != 51 && s.b[j].s == 1) bestPortBlue = Math.max(bestPortBlue, Math.min(evacMaxBlue(s, j), s.b[j].n));
+      let projTw = Math.min(8, twBlue + bestPortBlue);
+      let urgency = town([41, 42], 2) || p[1] < 6 ? 2.2 : 1.0;
+      score += projTw * 9 * urgency;
+      if (s.sw[1] >= 25 && s.inf < 5 && twBlue + bestPortBlue >= 8) score += 95 * urgency;
+    }
   }
 
   score += s.air * 4.5 + s.dare * 2.5 + s.hand[1].length * 2.2 - s.hand[2].length * 1.8;
@@ -612,19 +630,18 @@ function kmtPriority(s, a, t, ctx) {
         let base = s.inf >= 4 ? 84 : s.inf == 3 ? 52 : s.inf == 2 ? 12 : -14;
         return base - tax * 0.4;
       }
-      if (s.inf <= 1) return -8;
-      let base = s.inf >= 4 ? 72 : s.inf == 3 ? 62 : s.t >= 6 && !s.removed.includes("C07") ? 50 : 22;
+      if (s.inf <= 1) return -15;
+      if (s.inf == 2) return (s.t >= 8 && s.sw[1] >= 25 ? 14 : 6) - tax * 0.45;
+      let base = s.inf >= 4 ? 86 : s.t >= 6 && !s.removed.includes("C07") ? 58 : 42;
       return base - tax * 0.45;
     }
 
     if (act == "purge") {
       if (s.sc != 3) return -999;
-      let spScore =
-        44 +
-        (s.b[i].g ? 20 : 0) +
-        (yangtzeCore.includes(i) || i == s.cap[1] ? 20 : 0) +
-        tier(i) * 2;
-      return spScore - tax * 0.45;
+      let ag = agitation(s, i);
+      if (ag <= 3 && !(yangtzeCore.includes(i) && s.b[i].g)) return -4;
+      let spScore = 18 + ag * 4.5 + (s.b[i].g ? 8 : 0) + (yangtzeCore.includes(i) || i == s.cap[1] ? 8 : 0);
+      return spScore - tax * 0.65;
     }
 
     if (act == "build") {
@@ -944,6 +961,7 @@ function kmtPriority(s, a, t, ctx) {
   }
 
   if (t.k == "react") {
+    if (id == "C19") return canTaiwanEvacWin(s, s.bat?.i || 0) ? 550 : -30;
     if (s.sc == 2 && s.t == 8 && s.hand[1].length <= 7 - s.r) return -18;
     let x = s.bat;
     if (id == "W07" && x && (x.h == 1 ? s.b[x.i].s == 3 : x.b.s == 3)) return 36;
@@ -984,7 +1002,11 @@ function kmtPriority(s, a, t, ctx) {
   }
 
   if (t.kind == "warMoney") return s.inf >= 1 ? (a.print ? -22 : 22) : a.print ? 4 : 8;
-  if (t.kind == "finance") return s.inf >= 2 || (s.sc == 3 && s.inf >= 1 && s.t >= 5) ? (a.austere ? 18 : -14) : a.print ? 8 : 5;
+  if (t.kind == "finance") {
+    let hasAntiInf = s.hand[1].some((c) => ["C14", "C21", "C05", "C09"].includes(c));
+    let wantAustere = s.inf >= 4 || (s.inf == 3 && !hasAntiInf) || (s.t >= 9 && s.inf >= 3);
+    return wantAustere ? (a.austere ? 18 : -14) : a.print ? 12 : 3;
+  }
   if (t.kind == "pay") {
     if (a.discard) {
       let c = C[a.discard];
@@ -1013,6 +1035,7 @@ function kmtPriority(s, a, t, ctx) {
       sp(s, i) < 11
         ? 30
         : 0) +
+      (s.sc == 3 && i == 51 && s.t >= 7 && s.b[51].n < 3 && (ctx.p1 <= 7 || s.sw[1] < 52) ? 38 : 0) +
       (s.b[i].a && sp(s, i) < (s.sc == 3 ? 14 : 11) ? 20 : 0) +
       bestPull(ctx, i, sp(s, i) + 3, maxD) * 0.45 +
       (ctx.adjEnSp[i] > 0 ? 10 : 0) +
@@ -1044,6 +1067,14 @@ function kmtPriority(s, a, t, ctx) {
     return -14;
   }
   if (t.kind == "promote") return 14;
+  if (t.kind == "event" && t.id == "C19") {
+    if (a.stay) return s.b[51].n >= 8 && (s.b[51].l.includes("K01") || s.b[51].l.includes("K03")) ? 80 : 5;
+    let gain = Math.min(evacMaxBlue(s, i), s.b[i].n);
+    let hasK01 = s.b[i].l.includes("K01") ? 18 : 0;
+    let winsNow = s.b[51].n + gain >= 8 && s.sw[1] >= 25 && s.inf < 5 && s.fleet > 0 ? 200 : 0;
+    let stripYangtze = yangtzeCore.includes(i) && !winsNow ? -25 : 0;
+    return winsNow + gain * 12 + hasK01 + stripYangtze;
+  }
   return i ? kmtWorth(s, ctx, i) - sp(s, i) * 0.15 : a.id ? 6 : 1;
 }
 
@@ -1055,7 +1086,7 @@ function worth(s, h, i) {
   if (s.sc == 2 && !s.perm.surrendered && Z(i) == 0 && h <= 2) n *= 0.25;
   if (s.sc == 2 && [78, 86].includes(i)) n += 9;
   if (s.sc == 2 && s.t >= 7 && surrenderCities.includes(i)) n += 4;
-  if (s.sc == 3 && [41, 42, 56].includes(i)) n += 6;
+  if (s.sc == 3 && [41, 42, 56].includes(i)) n += h == 2 && [41, 42].includes(i) ? 10 : 6;
   if (i == s.cap[h]) n += 9;
   if (i == s.cap[3 - h] && s.sc != 2) n += 10;
   return n;
@@ -1118,9 +1149,16 @@ function evaluate(s, h) {
       if (bt == 999 && (id[0] == "C" ? 2 : id[0] == "J" ? 3 : 1) == v) n -= id == vip ? 5000 : 4.5;
     return n;
   }
+  let twDanger =
+    s.sc == 3 && s.t >= 8 && pc(s, 51) == 1 && s.fleet > 0 && s.sw[1] >= 25 && s.inf < 5
+      ? Math.max(0, (s.b[51].s == 1 ? s.b[51].n : 0)) * 5
+      : 0;
+  let yangtzeBonus = s.sc == 3 && (pc(s, 41) == 2 || pc(s, 42) == 2) ? (h == 2 ? 42 : -42) : 0;
   return (
     value(h) -
-    value(3 - h) -
+    value(3 - h) +
+    yangtzeBonus -
+    twDanger -
     (s.sc == 2 ? [78, 86].filter((i) => pc(s, i) == 3).length * 50 + s.p.filter((x) => x == 3).length * 6 : 0)
   );
 }
@@ -1135,7 +1173,7 @@ function cardOcTax(s, h, id, act, m) {
   else if (c.side == ownSide) tax += 2.2;
   if (c.side != "NEUTRAL" && c.side != ownSide) tax -= h == 1 ? 3.5 : 1.8;
   if (h == 1 && ["W06", "E02", "E05", "W02", "C07"].includes(id)) tax -= 5.5;
-  if (h == 1 && id == "C19") tax += 28;
+  if (h == 1 && id == "C19") tax += 60;
   if (act == "go" && m && c.oc > m) tax += (c.oc - m) * 3.5;
   return tax;
 }
@@ -1207,9 +1245,15 @@ function priority(s, a, t, h, ctx) {
       if (!hasUsefulStep && s.f[i] == h && !N[i].port && !N[i].airport && !N[i].yangtze_port) bestOpp -= 10;
       return (capThreat && bestOpp < 8 ? -16 : 0) + 3 + Math.min(ownSp, 6) * 0.85 + rank(s, b).A + bestOpp - tax;
     }
-    if (act == "rebel") return 2 + agitation(s, i) + worth(s, h, i) * 0.8 - tax;
+    if (act == "rebel") return 4 + agitation(s, i) * 1.55 + worth(s, h, i) * 0.85 - tax;
     if (act == "build") return 16 - tax;
-    if (act == "spy") return s.sc != 3 ? -999 : (b.g ? 6.5 : 1.5) + tier(i) - tax;
+    if (act == "spy") {
+      if (s.sc != 3) return -999;
+      let spyCnt = Object.keys(s.spy).length;
+      if (spyCnt >= 2 || (spyCnt >= 1 && s.t < 5) || (!b.g && supply(s, 1).has(i) && s.unrest[Z(i)] < 2 && s.sw[1] >= 45))
+        return -8;
+      return 5.5 + (b.g ? 4.0 : 0) + s.unrest[Z(i)] * 1.5 + tier(i) * 0.5 - spyCnt * 3 - tax;
+    }
     if (act == "dip") return 11 + s.unrest[a.z] - tax;
     if (act == "purge") return 12 - tax;
     if (act == "lower") return s.inf * 7.5 - tax;

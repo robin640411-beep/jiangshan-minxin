@@ -39,7 +39,14 @@ for (let id in L)
     verify(fs.existsSync("dist/art/leaders/" + id + "_" + face + ".webp"), id);
 for (let sc = 1; sc <= 3; sc++) {
   let s = createGame(sc, 0, 921);
-  verify(s.deck.length == 72 && new Set(s.deck).size == 72 && s.ai.length == [0, 24, 29, 0][sc], "組牌");
+  let dLen = sc == 3 ? 71 : 72;
+  verify(
+    s.deck.length == dLen &&
+      new Set(s.deck).size == dLen &&
+      (sc != 3 || !s.deck.includes("C19")) &&
+      s.ai.length == [0, 24, 29, 0][sc],
+    "組牌",
+  );
   assert.deepEqual(
     s.b.reduce(
       (a, b) => {
@@ -85,9 +92,9 @@ verify(s.sw[1] == 87 && s.mood[1] == 1, "小變動");
 test.setSW(s, 1, -5, true);
 verify(s.sw[1] == 79 && s.mood[1] == -1, "氣勢");
 s.t = 7;
-s.inf = 3;
+s.inf = 4;
 verify(test.forced(s, "C07"), "強制條件");
-s.inf = 2;
+s.inf = 3;
 verify(!test.forced(s, "C07"), "未達條件");
 let a = createGame(2);
 a.t = 8;
@@ -242,6 +249,7 @@ for (let [id, c] of Object.entries(C)) {
       note = "合法與非法中斷時機";
     } else {
       if (id == "S23") s.temp.oos41 = 1;
+      if (id == "C07") s.inf = 4;
       if (id == "C38") s.pol = 4;
       if (id == "E09") s.stance[1] = -1;
       if (id == "C33") s.b[26].g = 3;
