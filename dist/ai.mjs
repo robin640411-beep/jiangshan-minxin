@@ -451,7 +451,7 @@ function kmtEventScore(s, ctx, id) {
   if (map[id] !== undefined) return map[id];
   if (id == "S30") return 46 + swLow;
   if (id == "S19" || id == "S20") return 34;
-  if (id == "S26") return Object.keys(s.spy).length ? 46 : 32;
+  if (id == "S26") return s.sc == 3 && Object.keys(s.spy).length ? 46 : 28;
   if (id == "S24") return 28;
   if (id == "S25") return s.sc == 1 ? 28 : 24;
   if (id == "S23") return 24;
@@ -515,18 +515,27 @@ function kmtEvaluate(s) {
       else if (capSp < 3 && land[s.cap[1]].some((j) => land[j].some((k) => isEnemyAt(s, 1, k)))) score -= 22;
     }
   } else if (s.sc == 2) {
-    // Sc2 v4 Champion weights (38% KMT win, only 3% IJA collapse!): balanced VP + IJA defense + inf control
+    // Sc2 Option 2 balanced weights: accurate VP + IJA defense + realistic inf/SW valuation + J30 staging
     score += (val[1] - val[2]) * 11;
-    score += s.sw[1] * 1.25 - s.sw[2] * 0.4;
+    score += s.sw[1] * 1.15 - s.sw[2] * 0.85;
     score += p[1] * 20 - p[2] * 18;
     score += -s.pol * 12;
-    score -= s.inf * 55 + Math.max(0, s.inf - 2) * 85;
+    score -= s.inf * 10 + Math.max(0, s.inf - 2) * 35 + Math.max(0, s.inf - 3) * 90;
     for (let c of kmtSc2VpCities) score += pc(s, c) == 1 ? 22 : pc(s, c) == 3 ? -6 : -10;
+    if (s.t >= 7 && !s.perm.surrendered) {
+      for (let i of ids)
+        if (s.b[i].s == 1 && s.b[i].a > 0) {
+          let nearVp = Math.min(...kmtSc2VpCities.map((c) => distance[i][c]));
+          if (nearVp <= 2) score += 10 - nearVp * 3;
+        }
+    }
     const ijaP = s.p.filter((x) => x == 3).length;
-    score -= ijaP * (ijaP >= 7 ? 36 : 10);
-    if (pc(s, 78) == 3) score -= 75;
-    if (pc(s, 86) == 3) score -= 90;
-    if (pc(s, 78) == 3 && pc(s, 86) == 3) score -= 650;
+    score -= ijaP * (ijaP >= 7 ? 45 : ijaP >= 5 ? 18 : 10);
+    if (pc(s, 78) == 3) score -= 95;
+    if (pc(s, 86) == 3) score -= 110;
+    if (land[78].some((j) => s.b[j].s == 3 && sp(s, j) >= 4)) score -= 28;
+    if (land[86].some((j) => s.b[j].s == 3 && sp(s, j) >= 4)) score -= 32;
+    if (pc(s, 78) == 3 && pc(s, 86) == 3) score -= 750;
   } else {
     // Sc3: Active empire + Yangtze defense + SW survival + C19 floor!
     score += (val[1] - val[2]) * 18;
@@ -600,7 +609,7 @@ function kmtPriority(s, a, t, ctx) {
 
     if (act == "lower") {
       if (s.sc == 2) {
-        let base = s.inf >= 4 ? 85 : s.inf == 3 ? 75 : s.inf == 2 ? 62 : 44;
+        let base = s.inf >= 4 ? 84 : s.inf == 3 ? 52 : s.inf == 2 ? 12 : -14;
         return base - tax * 0.4;
       }
       if (s.inf <= 1) return -8;
@@ -609,7 +618,7 @@ function kmtPriority(s, a, t, ctx) {
     }
 
     if (act == "purge") {
-      if (s.sc == 1) return -999;
+      if (s.sc != 3) return -999;
       let spScore =
         44 +
         (s.b[i].g ? 20 : 0) +
@@ -919,7 +928,16 @@ function kmtPriority(s, a, t, ctx) {
         (s.sc == 2 && [78, 86, 41, 42, 56, 69].includes(x.i)) ||
         (s.sc == 3 && yangtzeCore.includes(x.i)));
     if (t.kind == "hero") return x && (x.i == s.cap[1] || x.total >= 16) ? 16 : -14;
-    if (t.kind == "dare") return crucial ? 18 : -8;
+    if (t.kind == "dare") {
+      if (!x) return -10;
+      let mySp = x.h == 1 ? x.b.n + x.b.g + x.b.u : sp(s, x.i),
+        enSp = x.h == 1 ? sp(s, x.i) : x.b.n + x.b.g + x.b.u;
+      let highRisk =
+        x.i == s.cap[1] ||
+        [78, 86].includes(x.i) ||
+        (crucial && (enSp * 1.15 >= mySp || x.planes > 0));
+      return mySp >= 3 && highRisk ? 18 : -10;
+    }
     if (t.kind == "scout") return x && !s.b[x.i].n && !s.b[x.i].g && s.air >= 2 ? 9 : -2;
     if (s.sc == 2 && s.air <= 1 && !crucial) return -4;
     return x && (x.planes > 0 || x.total >= 7 || crucial) ? 18 : 1;
@@ -949,7 +967,14 @@ function kmtPriority(s, a, t, ctx) {
     }
     if (t.window == "spy") return 30;
     if (t.window == "ai") return id == "E06" ? 20 : 15;
-    if (t.window == "move") return t.march && sp(s, t.march.i) >= 4 ? 12 : 0;
+    if (t.window == "move")
+      return id == "W16"
+        ? t.march && sp(s, t.march.i) >= 4
+          ? 18
+          : 6
+        : t.march && sp(s, t.march.i) >= 4
+          ? 12
+          : 0;
     if (x) {
       if (x.i == s.cap[1] || x.total >= 14) return 20;
       if (x.total >= 7) return 12;
@@ -1027,6 +1052,7 @@ function kmtPriority(s, a, t, ctx) {
 function worth(s, h, i) {
   let n = tier(i);
   if (s.sc == 1 && N[i].base_area) n += h == 2 ? 3.5 : 3;
+  if (s.sc == 2 && !s.perm.surrendered && Z(i) == 0 && h <= 2) n *= 0.25;
   if (s.sc == 2 && [78, 86].includes(i)) n += 9;
   if (s.sc == 2 && s.t >= 7 && surrenderCities.includes(i)) n += 4;
   if (s.sc == 3 && [41, 42, 56].includes(i)) n += 6;
@@ -1183,7 +1209,7 @@ function priority(s, a, t, h, ctx) {
     }
     if (act == "rebel") return 2 + agitation(s, i) + worth(s, h, i) * 0.8 - tax;
     if (act == "build") return 16 - tax;
-    if (act == "spy") return (b.g ? 6.5 : 1.5) + tier(i) - tax;
+    if (act == "spy") return s.sc != 3 ? -999 : (b.g ? 6.5 : 1.5) + tier(i) - tax;
     if (act == "dip") return 11 + s.unrest[a.z] - tax;
     if (act == "purge") return 12 - tax;
     if (act == "lower") return s.inf * 7.5 - tax;
@@ -1207,7 +1233,8 @@ function priority(s, a, t, h, ctx) {
       if (s.b[j].s == 5) return 28;
       if (s.b[t.i].s == h && s.b[t.i].a > 0 && s.f[t.i] != h && t.path.length > 1 && pc(s, j) == h) return -2;
       let front = hasAdjEnemy(s, h, j);
-      let unctrl = pc(s, j) != h ? 4.5 : 0;
+      let neLock = s.sc == 2 && !s.perm.surrendered && h <= 2 && Z(j) == 0;
+      let unctrl = pc(s, j) != h && !neLock ? 4.5 : 0;
       let towardEnemy =
         !front && land[j].some((k) => hasAdjEnemy(s, h, k)) && !hasAdjEnemy(s, h, t.i) ? 2.5 : 0;
       return (

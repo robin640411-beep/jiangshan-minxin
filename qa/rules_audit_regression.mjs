@@ -9,7 +9,7 @@ const code = fs
 const E = Function(
   "D",
   code.replace(/^import .+\n/, "").replace(/export /g, "") +
-    "\nreturn {N,M,L,C,P,ids,sp,pc,edge,roads,createGame,applyAction,legalActions,supply,moves,march,mods,battle,escape,resolve,applyLoss,settle,event,interrupt,reactable,warlord,japan,reinforce,arrive,round,after,nextRound,check,join,take,dip,grayStrike,playOptions,canAir,run,stance,put,ensureWarlordArmy,warlordArmyZones,warlordArmyNames,close,pcOpts,ijaDeploy,ijaExecuteMove}",
+    "\nreturn {N,M,L,C,P,ids,sp,pc,edge,roads,createGame,applyAction,legalActions,supply,moves,march,mods,battle,escape,resolve,applyLoss,settle,event,interrupt,reactable,warlord,japan,reinforce,arrive,round,after,nextRound,check,join,take,dip,grayStrike,playOptions,canAir,run,stance,put,ensureWarlordArmy,warlordArmyZones,warlordArmyNames,close,pcOpts,ijaDeploy,ijaExecuteMove,setSW,scores,province,canUseCardFlag}",
 )(D);
 
 let passed = 0;
@@ -748,6 +748,118 @@ check("Scenario I balance & bug-fix rules (Pol, E42, Warlord integration, Sc1 Vi
   sVic.f[63] = 2; sVic.f[62] = 2;
   E.check(sVic, true, true);
   assert.equal(sVic.end?.w, 1, "KMT 8-province consolidation (SW>=70, CCP<2 prov) must win at T10");
+});
+
+// 28. Scenario II Option 2 Balance & Bug-Fix Rules
+check("Scenario II Option 2 rules: spy/purge disabled, W16 move interrupt, SW cap 120, CCP base/VP caps, KMT prov SW half + J30, Manchuria lock, W18/20/21/26/02/42", () => {
+  const s = E.createGame(2, 0, 186);
+
+  // A. Manchuria Kwantung Army starts with Harbin 3 & Changchun 2 while keeping cup[3] at 14
+  assert.equal(s.b[2].s, 3);
+  assert.equal(s.b[2].n, 3);
+  assert.equal(s.b[5].s, 3);
+  assert.equal(s.b[5].n, 2);
+  assert.equal(s.cup[3].length, 14, "Extra Kwantung troops must NOT consume IJA draw cup generals");
+
+  // B. spy/purge disabled in Scenario II
+  s.start = [0, 0, 0];
+  s.hand[2] = ["S05"];
+  assert.ok(!E.playOptions(s, 2).some((o) => o.act === "spy"), "Sc2 must not offer spy action");
+  s.spy[41] = 1;
+  s.hand[1] = ["S05"];
+  assert.ok(!E.playOptions(s, 1).some((o) => o.act === "purge"), "Sc2 must not offer purge action");
+  delete s.spy[41];
+
+  // C. W16 repurposed as move interrupt: slows march, +2 KMT SW, reveals CCP cards
+  s.sw[1] = 90;
+  s.hand[1] = ["W16"];
+  s.hand[2] = ["S01", "S02"];
+  const mTask = { k: "march", h: 2, i: 21, mp: 6, path: [21] };
+  const rt = { k: "react", window: "move", h: 1, march: mTask };
+  assert.ok(E.reactable(s, rt, "W16"), "W16 must trigger on enemy move interrupt");
+  assert.ok(!E.reactable(s, { k: "react", window: "spy", h: 1 }, "W16"), "W16 must no longer trigger on spy window");
+  E.interrupt(s, rt, { id: "W16" });
+  assert.equal(mTask.mp, 4, "W16 must reduce enemy march MP by 2");
+  assert.equal(s.sw[1], 92, "W16 must grant KMT +2 SW");
+
+  // D. setSW caps at 120
+  E.setSW(s, 2, 100);
+  assert.equal(s.sw[2], 120, "SW must be capped at 120");
+
+  // E. CCP Sc2 Red SP VP capped at +10; CCP fixed base cap is 2+6=8 in Sc2 vs 2+4=6 in Sc1
+  const sVp = E.createGame(2, 0, 187);
+  sVp.b = sVp.b.map(() => ({ s: 0, n: 0, g: 0, u: 0, l: [], a: 0, e: 0 }));
+  sVp.b[25] = { s: 2, n: 80, g: 0, u: 0, l: [], a: 0, e: 0 };
+  sVp.sw = [0, 0, 0]; sVp.pol = 0; sVp.p = Array(16).fill(0);
+  for (const c of [2, 26, 22, 76, 14]) sVp.f[c] = 1;
+  assert.equal(E.scores(sVp).val[2], 10, "CCP Sc2 regular Red SP VP must be capped at +10");
+
+  const runBaseCap = (sc) => {
+    const sr = E.createGame(sc, 0, 195);
+    sr.b = sr.b.map(() => ({ s: 0, n: 0, g: 0, u: 0, l: [], a: 0, e: 0 }));
+    sr.f = Array(91).fill(0);
+    sr.p = Array(16).fill(0);
+    sr.cap[2] = 76;
+    const nodes = [76, ...E.ids.filter((i) => i !== 76 && (E.N[i].base_area || [2, 10, 17, 22, 26, 34, 41, 44, 48, 56, 61, 59, 69, 70, 78, 84].includes(i)))];
+    for (const i of E.ids) { sr.b[i].s = 2; sr.b[i].n = 0; sr.f[i] = 2; }
+    for (const i of nodes) sr.b[i].n = 1;
+    sr.q = [];
+    E.reinforce(sr);
+    return E.ids.reduce((acc, i) => acc + (sr.b[i].s === 2 ? sr.b[i].n : 0), 0) - nodes.length;
+  };
+  assert.equal(runBaseCap(1), 6, "Sc1 CCP fixed base reinforcement cap must remain 2 + 4 = 6");
+  assert.equal(runBaseCap(2), 8, "Sc2 CCP fixed base reinforcement cap must be 2 + 6 = 8");
+
+  // F. KMT Sc2 province SW loss halved before J30 & J30 grants no extra KMT SW
+  const sPr = E.createGame(2, 0, 188);
+  sPr.sw = [0, 95, 60]; sPr.mood = [0, 1, 1];
+  sPr.p = Array(16).fill(0); sPr.p[6] = 1; // Jiangsu-Anhui sw=15
+  sPr.f.fill(3); // ensure IJA owns enough
+  E.province(sPr);
+  // loss = ceil(15/2)=8, plus mood flip +1 -> -1 adds -3 => 95 - 11 = 84
+  assert.equal(sPr.sw[1], 84, "KMT Sc2 province SW loss before J30 must be halved (ceil(15/2)=8 + mood flip -3)");
+  const sJ30 = E.createGame(2, 0, 189);
+  sJ30.sw[1] = 50;
+  E.japan(sJ30, "J30");
+  assert.equal(sJ30.sw[1], 50, "J30 surrender must not grant extra KMT victory SW");
+
+  // G. Manchuria locked for base-rule Chinese flag planting before J30, unlocked after
+  const sNe = E.createGame(2, 0, 190);
+  sNe.b[10] = { s: 2, n: 6, g: 0, u: 0, l: ["C05"], a: 1, e: 0 }; sNe.f[10] = 3;
+  assert.ok(!E.pcOpts(sNe, 2).some((o) => o.i === 10), "Manchuria must be locked against base-rule flag planting before J30");
+  sNe.perm.surrendered = 1;
+  sNe.b[76] = { s: 2, n: 2, g: 0, u: 0, l: [], a: 0, e: 0 }; sNe.f[76] = 2;
+  // verify unlocked after J30 (with valid supply via occupied node or check canUseCardFlag)
+  assert.ok(E.canUseCardFlag(sNe, { flag: true, h: 2, i: 10 }), "Manchuria must unlock after J30");
+
+  // H. W18/W20/W21 broadened, W26 restored +2 SW, W02 CCP restored +4/-6, W42 guerrilla no spy
+  const sCard = E.createGame(2, 0, 191);
+  sCard.b[69] = { s: 1, n: 4, g: 0, u: 0, l: [], a: 0, e: 0 };
+  sCard.bat = { i: 69, from: 72, h: 3, b: { s: 3, n: 4, g: 0, u: 0, l: [], a: 0, e: 0 }, dr: [0, 0, 0, 0, 0], played: {} };
+  assert.ok(E.reactable(sCard, { k: "react", window: "pre", h: 1 }, "W18"), "W18 must trigger on South China defense");
+  sCard.bat = { i: 26, from: 30, h: 1, b: { s: 1, n: 4, g: 0, u: 0, l: [], a: 0, e: 0 }, dr: [0, 0, 0, 0, 0], played: {} };
+  sCard.b[26] = { s: 3, n: 3, g: 0, u: 0, l: [], a: 0, e: 0 };
+  assert.ok(E.reactable(sCard, { k: "react", window: "pre", h: 1 }, "W20"), "W20 must trigger on any KMT attack vs IJA");
+  sCard.bat = { i: 42, from: 43, h: 3, b: { s: 3, n: 3, g: 0, u: 0, l: [], a: 0, e: 0 }, dr: [0, 0, 0, 0, 0], played: {} };
+  sCard.b[42] = { s: 1, n: 3, g: 0, u: 0, l: [], a: 0, e: 0 };
+  assert.ok(E.reactable(sCard, { k: "react", window: "pre", h: 1 }, "W21"), "W21 must trigger in East China (z=3)");
+
+  const sW26 = E.createGame(2, 0, 192);
+  sW26.perm.W26 = 1; sW26.pol = 0; sW26.sw = [0, 95, 60]; sW26.t = 2; sW26.q = [];
+  E.close(sW26);
+  assert.equal(sW26.sw[2], 62, "W26 must grant restored +2 SW/turn");
+
+  const sW02 = E.createGame(2, 0, 193);
+  sW02.sw = [0, 95, 60]; sW02.b[38] = { s: 0, n: 0, g: 0, u: 0, l: [], a: 0, e: 0 }; sW02.q = [];
+  E.event(sW02, "W02", 2);
+  assert.equal(sW02.b[38].n, 4, "W02 CCP must place restored 4 SP");
+  assert.equal(sW02.sw[1], 89, "W02 CCP must cost KMT restored -6 SW");
+
+  const sW42 = E.createGame(2, 0, 194);
+  sW42.spy = {}; sW42.b[29] = { s: 0, n: 0, g: 0, u: 0, l: [], a: 0, e: 0 }; sW42.q = [];
+  E.event(sW42, "W42", 2);
+  assert.equal(Object.keys(sW42.spy).length, 0, "W42 must not place inert spy in Sc2");
+  assert.equal(sW42.b[29].u, 1, "W42 must add 1 guerrilla at 29 instead of spy");
 });
 
 console.log(`ALL ${passed} RULES AUDIT REGRESSION TESTS PASSED!`);

@@ -142,6 +142,8 @@ const setup = [
     [18, 3, 7, 0, 0, "J04", 1],
     [10, 3, 5, 0, 0, "J16"],
     [12, 3, 3],
+    [2, 3, 3],
+    [5, 3, 2],
     [41, 1, 4, 0, 0, "K01 K02-", 0, 1],
     [42, 1, 5, 0, 0, "K03 K04 W12- K12", 1, 0, 1],
     [17, 1, 0, 3, 0, "W08- W07"],
@@ -295,7 +297,7 @@ function setSW(s, h, n, big = false) {
     n += n > 0 ? 2 : -3;
     log(s, side[h] + "氣勢翻轉");
   }
-  s.sw[h] = Math.max(h == 1 && s.perm.C19 && pc(s, 51) == 1 ? 15 : 0, s.sw[h] + n);
+  s.sw[h] = Math.min(120, Math.max(h == 1 && s.perm.C19 && pc(s, 51) == 1 ? 15 : 0, s.sw[h] + n));
   log(s, side[h] + "意志 " + (n > 0 ? "+" : "") + n);
 }
 function politics(s, n) {
@@ -619,12 +621,12 @@ function reinforce(s) {
   let ccpNodes = ids.filter(
     (i) => pc(s, i) == 2 && sup2.has(i) && (i == s.cap[2] || capitals.includes(i) || N[i].base_area),
   );
-  if (s.sc == 1) {
+  if (s.sc == 1 || s.sc == 2) {
     let capNode = ccpNodes.filter((i) => i == s.cap[2]);
     let others = ccpNodes
       .filter((i) => i != s.cap[2])
       .sort((a, b) => sp(s, b) - sp(s, a) || +!!s.b[b].l.length - +!!s.b[a].l.length)
-      .slice(0, 4);
+      .slice(0, s.sc == 1 ? 4 : 6);
     ccpNodes = [...capNode, ...others];
   }
   for (let i of ccpNodes) {
@@ -798,7 +800,7 @@ export function scores(s) {
             pol(h) * 2 +
             (h == 1
               ? p[1] * 4 + town([41, 42, 17, 56, 69, 10], 1) * 3 - Math.max(s.inf - 3, 0) * 4
-              : p[2] * 5 + town([2, 26, 22, 76, 14], 2) * 3 + Math.floor(red / 10) * 2)
+              : p[2] * 5 + town([2, 26, 22, 76, 14], 2) * 3 + Math.min(10, Math.floor(red / 10) * 2))
           : p[h] + Math.floor(Math.max(0, sw[h] - sw[3 - h]) / 20) + +(pol(h) >= 3),
     ),
   ];
@@ -879,13 +881,14 @@ function province(s) {
           }).length >= p.control_threshold,
       ) || 0,
   );
+  const kmtHalf = s.sc == 2 && !s.perm.surrendered;
   for (let [z, h] of own.entries())
     if (h != s.p[z]) {
       let old = s.p[z];
       s.p[z] = h;
       log(s, P[z].code + "省控 · " + side[old] + " → " + side[h]);
-      setSW(s, old, -P[z].sw_value, true);
-      setSW(s, h, P[z].sw_value, true);
+      setSW(s, old, -(kmtHalf && old == 1 ? Math.ceil(P[z].sw_value / 2) : P[z].sw_value), true);
+      setSW(s, h, kmtHalf && h == 1 ? Math.ceil(P[z].sw_value / 2) : P[z].sw_value, true);
     }
 }
 function close(s) {
@@ -896,12 +899,12 @@ function close(s) {
     for (let i of mine(s, h))
       if (a.has(i)) {
         let b = s.b[i];
-        // In Scenario II before J30 surrender, United Front prohibits flipping the other Chinese faction's controlled space!
+        // In Scenario II before J30 surrender, United Front prohibits flipping the other Chinese faction's controlled space, and Kwantung Army locks Manchuria!
         if (
           h <= 2 &&
           s.sc == 2 &&
           !s.perm.surrendered &&
-          (s.f[i] == 3 - h || (!s.f[i] && s.p[area(i)] == 3 - h))
+          (Z(i) == 0 || s.f[i] == 3 - h || (!s.f[i] && s.p[area(i)] == 3 - h))
         )
           continue;
         // Base rule: ONLY Armies (KMT/CCP/IJA/Warlord Armies, b.a > 0) can plant control flags
@@ -1117,6 +1120,7 @@ function pcOpts(s, h, cardFlag = false) {
       (i) =>
         s.f[i] != h &&
         !ownedByOtherChina(i) &&
+        !manchuriaLocked(s, h, i) &&
         (canAnchor(i) || (!pc(s, i) && !s.b[i].s && land[i].some(canAnchor))),
     )
     .map((i) => site(i, "設立控制旗"));
@@ -1183,11 +1187,11 @@ function playOptions(s, h) {
           if (!v || (n == 3 && v == (h == 1 ? -1 : 1)))
             a.push(op(zones[z] + " · " + (h == 1 ? "收買" : "挑撥"), { z, act: "dip" }));
         }
-      if (n >= 2 && h == 2 && s.sc != 1 && spy.length < 4)
+      if (n >= 2 && h == 2 && s.sc == 3 && spy.length < 4)
         for (let i of ids)
           if (pc(s, i) == 1 && N[i].terrain == "city" && !s.spy[i] && !tag(s, s.b[i], "監軍"))
             a.push(site(i, "地下黨滲透", { act: "spy" }));
-      if (n >= 2 && h == 1 && s.sc != 1) for (let i of spy) a.push(site(i, "清剿地下黨", { act: "purge" }));
+      if (n >= 2 && h == 1 && s.sc == 3) for (let i of spy) a.push(site(i, "清剿地下黨", { act: "purge" }));
       if (n >= 2 && h == 2 && s.sc == 3)
         for (let i of enemyBlue)
           if (
@@ -1390,7 +1394,7 @@ function moves(s, t) {
   )
     add(i, fortCost, "fort", "修築工事");
   const unitedFrontBlocked =
-    s.sc == 2 && !s.perm.surrendered && (s.f[i] == 3 - h || (!s.f[i] && s.p[area(i)] == 3 - h));
+    s.sc == 2 && !s.perm.surrendered && (Z(i) == 0 || s.f[i] == 3 - h || (!s.f[i] && s.p[area(i)] == 3 - h));
   const commissarRoot =
     h == 2 &&
     !u &&
@@ -1445,6 +1449,7 @@ export function marchStrength(s, t, a = {}) {
     b.a ? size(s, t.h) : !b.l.length || light(s, b) ? 3 : 6,
   );
 }
+const manchuriaLocked = (s, h, i) => h <= 2 && s.sc == 2 && !s.perm.surrendered && Z(i) == 0;
 function ufBlocked(s, h, i) {
   return h <= 2 && s.sc == 2 && !s.perm.surrendered && (s.f[i] == 3 - h || (!s.f[i] && s.p[area(i)] == 3 - h));
 }
@@ -1460,7 +1465,7 @@ function canUseCardFlag(s, t) {
   let i = t.i,
     h = t.h;
   if (s.b[i].s != h || s.f[i] == h) return false;
-  if (ufBlocked(s, h, i)) return false;
+  if (ufBlocked(s, h, i) || manchuriaLocked(s, h, i)) return false;
   return true;
 }
 function march(s, t, a) {
@@ -2233,8 +2238,8 @@ function reactable(s, t, id) {
     );
   if (w == "move" && t.inter) return id == "S13";
   if (w == "move")
-    return (["S27", "S28", "S29", "E24"].includes(id) && t.march.h != h) || (id == "S13" && t.inter);
-  if (w == "spy") return id == "W16";
+    return (["S27", "S28", "S29", "E24", "W16"].includes(id) && t.march.h != h) || (id == "S13" && t.inter);
+  if (w == "spy") return false;
   if (!x || x.played[h]) return false;
   if (w == "post")
     return (
@@ -2256,9 +2261,9 @@ function reactable(s, t, id) {
     W07: jp,
     W08: jp && !atk && N[i].terrain == "city",
     W15: jp && !atk && N[i].terrain == "city",
-    W18: jp && [61, 65].includes(i),
-    W20: jp && atk && z >= 5,
-    W21: jp && z == 4,
+    W18: jp && !atk && [4, 5].includes(z),
+    W20: jp && atk,
+    W21: jp && [2, 3, 4].includes(z),
     W22: jp,
     W25: jp && z == 1,
     W35: jp && z == 1,
@@ -2287,6 +2292,11 @@ function interrupt(s, t, a) {
   }
   if (t.inter && s.q[0]?.ctx) t.march = s.q[0].ctx.t;
   else if (t.march) t.march = s.q.find((q) => q.k == "march") || t.march;
+  if (id == "W16") {
+    if (t.march) t.march.mp = Math.max(1, t.march.mp - 2);
+    setSW(s, 1, 2);
+    return reveal(s, 1, s.hand[2].slice(0, 2));
+  }
   if (id == "S27") {
     t.march.rain = 1;
     t.march.mp = Math.max(2, t.march.mp - 2);
@@ -2588,7 +2598,7 @@ function event(s, id, h, a = {}) {
     case "S26":
       if (z == null && !i) {
         let o = zoneOpts(s, (j) => s.stance[j] != 2 && !(id == "S25" && s.sc == 1 && blue && s.stance[j] == 1));
-        if (s.sc != 1)
+        if (s.sc == 3)
           o.push(
             ...ids
               .filter((j) =>
@@ -3008,10 +3018,7 @@ function event(s, id, h, a = {}) {
     case "W42":
       mark(29, 2);
       mark(13, 2);
-      {
-        let j = [17, 10, 26].find(enemy);
-        if (j && Object.keys(s.spy).length < 4) s.spy[j] = 1;
-      }
+      add(29, 1, false, true);
       break;
 
     case "C01":
