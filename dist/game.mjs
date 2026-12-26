@@ -90,6 +90,7 @@ let s = null,
   worker = null,
   job = 0,
   toastTimer,
+  thinkTimer = 0,
   battleTimers = [],
   busy = false,
   paused = false,
@@ -229,6 +230,31 @@ document.addEventListener("keydown", (e) => {
   else setDrawer("");
 });
 
+function showAiThinking(h, delayMs = 0) {
+  clearTimeout(thinkTimer);
+  thinkTimer = 0;
+  const open = () => {
+    thinkTimer = 0;
+    const el = $("#aiThinking");
+    if (!el) return;
+    el.innerHTML =
+      '<div class="ai-thinking-box"><div class="ai-thinking-side">' +
+      lab(h) +
+      '</div><div class="ai-thinking-row"><span class="ai-thinking-text">AI思考中．．．</span><span class="ai-hourglass" aria-hidden="true"><svg viewBox="0 0 32 36" class="ai-hg-svg"><defs><clipPath id="hgTopClip"><polygon points="9.5,6.5 22.5,6.5 16,16.5"/></clipPath><clipPath id="hgBotClip"><polygon points="16,19.5 22.5,29.5 9.5,29.5"/></clipPath></defs><path class="ai-hg-glass" d="M8.5 5.5 H23.5 L17.3 18 L23.5 30.5 H8.5 L14.7 18 Z"/><rect class="ai-hg-sand-top" x="9" y="6.5" width="14" height="10.5" clip-path="url(#hgTopClip)"/><rect class="ai-hg-sand-bot" x="9" y="19.5" width="14" height="10.5" clip-path="url(#hgBotClip)"/><line class="ai-hg-stream" x1="16" y1="16.5" x2="16" y2="29.5"/><rect class="ai-hg-cap" x="5.5" y="2.5" width="21" height="3.2" rx="1.4"/><rect class="ai-hg-cap" x="5.5" y="30.3" width="21" height="3.2" rx="1.4"/></svg></span></div></div>';
+    el.hidden = false;
+  };
+  if (delayMs > 0) thinkTimer = setTimeout(open, delayMs);
+  else open();
+}
+function hideAiThinking() {
+  clearTimeout(thinkTimer);
+  thinkTimer = 0;
+  const el = $("#aiThinking");
+  if (el) {
+    el.hidden = true;
+    el.innerHTML = "";
+  }
+}
 function toast(msg) {
   let el = $("#toast");
   el.textContent = msg;
@@ -273,10 +299,19 @@ dialog.oncancel = (e) => {
 };
 const CHANGELOG = [
   {
+    ver: "v5.6.2",
+    date: "2026-12-26",
+    title: "新增 AI 思考中彈窗與五秒翻轉沙漏提示",
+    badge: "最新",
+    items: [
+      "電腦進行戰略思考期間，畫面中央彈窗顯示「AI思考中．．．」並於文字末尾附帶每五秒自動翻轉一次的動態沙漏圖示。",
+      "當 AI 完成推演並開始於戰場執行行動時立即自動取消彈窗，保持觀戰與對戰過程流暢不遮擋。",
+    ],
+  },
+  {
     ver: "v5.6.1",
     date: "2026-12-26",
     title: "戰局啟動全圖案預載系統與 600 DPI 版圖圖磚記憶體快取",
-    badge: "最新",
     items: [
       "新增進入戰局前「全圖案完整預載」機制：點擊開始戰役、繼續對局、讀取存檔、電腦觀戰或快速模擬進入遊戲後，先完整載入全套 479 張美術資源（70 枚 600 DPI A1 戰略版圖圖磚與全景底圖、90 位將領正反雙面共 180 張肖像、210 張歷史與指令卡牌＋3 款牌背、部隊與雙面算子圖表），確認 100% 載入完成後才正式開始戰局與電腦行動。",
       "新增即時分類載入進度畫面：同步顯示總進度百分比、已載入張數與四大圖案分類即時進度，並將所有已載入圖磚常駐於記憶體圖磚池，消除平移縮放地圖、抽牌與開啟將領／會戰視窗時的圖片延遲或閃爍。",
@@ -4405,6 +4440,7 @@ function stats() {
 }
 function stop() {
   job++;
+  hideAiThinking();
   worker?.terminate();
   worker = null;
   simWorker?.terminate();
@@ -4448,10 +4484,17 @@ function schedule(step = false) {
   if (watching() && s.watch?.pending) return commitWatch();
   busy = true;
   if (watching()) renderWatchBar();
+  let kind = s.q[0]?.k;
+  let thinkDelay =
+    watching() || (!["march", "flags", "leader"].includes(kind) && !(kind === "redeploy" && s.q[0]?.n < 4))
+      ? 0
+      : 380;
+  showAiThinking(turn(), thinkDelay);
   let task = ++job;
   worker = new Worker("./worker.mjs", { type: "module" });
   worker.onmessage = ({ data }) => {
     if (task != job) return;
+    hideAiThinking();
     if (data.error) console.error(data.error);
     let a = actions[data.index];
     worker.terminate();
