@@ -961,4 +961,82 @@ check("Scenario III Option 3: C19 shuffled in 72-card deck & Turn-10-only Taiwan
   assert.ok(!E.eventLegal(sEarly, "C40", 2), "C40 Yangtze Fleet Uprising must not fire on Turn 2");
 });
 
+// 30. Scenario II Deep Loophole Fixes & Option 2 Historical Aid + Post-J30 Air/Sea Surrender Acceptance
+check("Scenario II deep loophole fixes: no phantom Shanghai/Nanjing inflation, UF anti-squatting on rear cities, Manchuria W34/draw-cup lock, T1-T4 Soviet vs T5+ US aid, J30 air/sea acceptance", () => {
+  // A. postJapan triggers inflation ONCE when Shanghai/Nanjing actually falls, NEVER again on repeat IJA reinforcements/moves
+  const sInf = E.createGame(2, 0, 3001);
+  sInf.b[42] = { s: 0, n: 0, g: 0, u: 0, l: [], a: 0, e: 0 };
+  sInf.f[42] = 1; // KMT-held empty Shanghai
+  E.ijaDeploy(sInf, 42, 6, 1, true, { ship: true, card: 2 });
+  assert.equal(sInf.inf, 1, "Initial fall of Shanghai to IJA must raise KMT inflation by 1");
+  // Repeat reinforcement at already-IJA Shanghai must NOT trigger phantom inflation!
+  E.ijaDeploy(sInf, 42, 4, 1, false, { ship: true, card: 6 });
+  assert.equal(sInf.inf, 1, "Reinforcing already-IJA Shanghai must NOT trigger phantom inflation");
+
+  // B. United Front: CCP cannot peacefully enter empty KMT rear cities (e.g. Xi'an 78, Lanzhou 82), and standing on untouched unflagged KMT rear rural/mountain hexes does NOT steal pc
+  const sUf = E.createGame(2, 0, 3002);
+  sUf.b[78] = { s: 0, n: 0, g: 0, u: 0, l: [], a: 0, e: 0 }; // Hu Zongnan marched out of Xi'an (s.f[78]==1)
+  sUf.b[82] = { s: 0, n: 0, g: 0, u: 0, l: [], a: 0, e: 0 }; // Empty Lanzhou (s.f[82]==0, s.p[14]==1)
+  sUf.b[77] = { s: 2, n: 3, g: 0, u: 0, l: ["C03"], a: 0, e: 0 }; // CCP transiting Tongguan (unflagged in P[14])
+  sUf.b[81] = { s: 2, n: 2, g: 0, u: 0, l: ["C05"], a: 0, e: 0 }; // CCP transiting Huining (unflagged in P[14])
+  assert.equal(E.pc(sUf, 77), 1, "CCP unit transiting untouched KMT-stamped Tongguan must not flip pc before IJA entry");
+  const m77 = E.moves(sUf, { h: 2, i: 77, mp: 6, path: [77], has: true });
+  assert.ok(!m77.some((m) => m.j === 78 && m.cmd === "step"), "CCP must NOT peacefully walk into KMT-flagged Xi'an under United Front");
+  const m81 = E.moves(sUf, { h: 2, i: 81, mp: 6, path: [81], has: true });
+  assert.ok(!m81.some((m) => m.j === 82 && m.cmd === "step"), "CCP must NOT peacefully walk into untouched KMT Lanzhou under United Front");
+
+  // Once IJA occupies a space (e.g. Taiyuan 22 or Baoding 20), it is enemy-rear warzone and CCP CAN liberate & hold it!
+  E.ijaDeploy(sUf, 20, 3, 0, false, {});
+  sUf.b[20] = { s: 2, n: 2, g: 0, u: 0, l: [], a: 0, e: 0 };
+  sUf.f[20] = 0;
+  assert.equal(E.pc(sUf, 20), 2, "Ex-IJA warzone space occupied by CCP must become CCP-controlled");
+
+  // C. W34 targets China-Proper enemy rear (Z != 0), and pre-J30 Manchuria excludes draw-cup placement & Chinese province stamps
+  const sNe = E.createGame(2, 0, 3003);
+  sNe.f[20] = 3; sNe.b[20] = { s: 0, n: 0, g: 0, u: 0, l: [], a: 0, e: 0 };
+  E.event(sNe, "W34", 2);
+  assert.equal(sNe.b[3].s, 0, "W34 must NOT dump guerrillas into North Manchuria #3 Jiamusi");
+  assert.equal(sNe.b[4].s, 0, "W34 must NOT dump guerrillas into North Manchuria #4 Mudanjiang");
+  assert.equal(sNe.b[20].s, 2, "W34 must deploy guerrillas into China-Proper IJA rear (#20 Baoding)");
+
+  sNe.b[4] = { s: 2, n: 3, g: 0, u: 0, l: [], a: 0, e: 0 }; sNe.f[4] = 2;
+  sNe.q = [{ k: "cup", h: 2, left: 1 }];
+  const cupSites = E.legalActions(sNe).map((a) => a.i);
+  assert.ok(!cupSites.includes(4), "Pre-J30 CCP general draw cup must NOT airdrop generals into isolated Mudanjiang");
+
+  // D. Wartime Foreign Aid: T5+ CCP Yan'an Soviet aid stops; T5+ with W01 KMT Kunming US aid upgrades to +2
+  const sAid = E.createGame(2, 0, 3004);
+  sAid.t = 6;
+  sAid.perm.W01 = 1;
+  sAid.perm.W10 = 1; // guarantees Kunming aid check succeeds
+  sAid.q = [];
+  E.reinforce(sAid);
+  const kmtAidTask = sAid.q.find((q) => q.kind === "aid" && q.h === 1);
+  const ccpAidTask = sAid.q.find((q) => q.kind === "aid" && q.h === 2);
+  assert.ok(kmtAidTask && kmtAidTask.title.includes("外援 2 兵力"), "Post-W01 Kunming Hump aid must grant +2 Blue SP");
+  assert.ok(!ccpAidTask || ccpAidTask.title.includes("外援 0 兵力"), "Turn 5+ Yan'an Soviet aid must be 0 in Scenario II");
+
+  // E. Post-J30 Airlift & Sealift Surrender Acceptance (even at inf >= 4!)
+  const sAcc = E.createGame(2, 0, 3005);
+  sAcc.t = 8;
+  sAcc.inf = 4;
+  sAcc.f[17] = 3; sAcc.b[17] = { s: 3, n: 4, g: 0, u: 0, l: [], a: 1, e: 0 }; // IJA Beiping (airport)
+  sAcc.f[69] = 3; sAcc.b[69] = { s: 3, n: 4, g: 0, u: 0, l: [], a: 1, e: 0 }; // IJA Guangzhou (port)
+  sAcc.b[86] = { s: 1, n: 6, g: 0, u: 0, l: ["K01", "K03"], a: 1, e: 0 }; sAcc.f[86] = 1; // Supplied KMT Chongqing (airport)
+  E.japan(sAcc, "J30");
+  assert.ok(sAcc.air >= 1, "J30 must grant/reset at least 1 KMT airlift sortie");
+  assert.equal(sAcc.b[17].s, 5, "Beiping becomes s=5 surrender garrison");
+  assert.equal(sAcc.b[69].s, 5, "Guangzhou becomes s=5 surrender garrison");
+  const airMoves = E.moves(sAcc, { h: 1, i: 86, mp: 6, path: [86], has: true });
+  const toBeiping = airMoves.find((m) => m.j === 17 && m.air === 1);
+  assert.ok(toBeiping, "Post-J30 KMT must be able to airlift from Chongqing (86) to accept surrender at Beiping (17) even at inf=4");
+  E.march(sAcc, { k: "march", h: 1, i: 86, mp: 6, path: [86], has: true }, toBeiping);
+  assert.equal(sAcc.b[17].s, 1, "Airlifted KMT troops disarm and absorb Beiping surrender garrison");
+  assert.equal(sAcc.f[17], 1, "Beiping flag flips to KMT Blue upon airlift surrender acceptance");
+
+  const seaMoves = E.moves(sAcc, { h: 1, i: 51, mp: 6, path: [51], has: true });
+  const toGuangzhou = seaMoves.find((m) => m.j === 69 && m.sea === 1 && m.c === 3);
+  assert.ok(toGuangzhou, "Post-J30 KMT must be able to sealift at 3 MP from Taiwan (51) to accept surrender at Guangzhou (69)");
+});
+
 console.log(`ALL ${passed} RULES AUDIT REGRESSION TESTS PASSED!`);

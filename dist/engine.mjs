@@ -71,8 +71,25 @@ const blank = (s = 0, n = 0, g = 0, u = 0) => ({ s, n, g, u, l: [], a: 0, e: 0 }
   mine = (s, h) => ids.filter((i) => s.b[i].s == h),
   enemy = (s, h, v) => v && v != h && v != 5 && !(s.sc == 2 && h + v == 3),
   toId = (pre, n) => pre + ("0" + n).slice(-2);
+const provInvaded = (s, z) => P[z].nodes.some((k) => s.perm["jp" + k]);
+function ufProtected(s, h, i) {
+  if (h > 2 || s.sc != 2 || s.perm.surrendered) return false;
+  if (s.f[i] == 3 - h) return true;
+  if (!s.f[i] && s.p[area(i)] == 3 - h) {
+    if (s.perm["jp" + i]) return false;
+    if (N[i].base_area && ![0, 6, 7].includes(Z(i)) && provInvaded(s, area(i))) return false;
+    return true;
+  }
+  return false;
+}
 export const sp = (s, i) => num(s.b[i]),
-  pc = (s, i) => s.b[i].s || s.f[i] || s.p[area(i)] || 0,
+  pc = (s, i) => {
+    const bs = s.b[i].s,
+      fi = s.f[i],
+      pa = s.p[area(i)] || 0;
+    if (bs > 0 && bs <= 2 && !s.perm["jp" + i] && ufProtected(s, bs, i)) return fi || pa;
+    return bs || fi || pa;
+  },
   face = (s, id) => L[id]?.[s.flip[id] ? "back" : "front"] || { S: 1, A: 0, D: 0, P: 0 },
   boss = (s, b) => by(b.l, (x) => +face(s, x).P || 0),
   tag = (s, b, k) => b.l.some((x) => face(s, x).tag == k),
@@ -258,7 +275,10 @@ export function createGame(sc = 1, mode = 1, seed = Date.now() >>> 0) {
     if (f) s.fort[i] = f;
     s.f[i] = h;
   }
-  if (sc == 2) s.f[51] = 3;
+  if (sc == 2) {
+    s.f[51] = 3;
+    for (let i of ids) if (s.b[i].s == 3 || s.f[i] == 3 || s.p[area(i)] == 3) s.perm["jp" + i] = 1;
+  }
   s.deck = shuffle(
     s,
     main.filter((x) => x[0] == "S" || x[0] == " EWC"[sc]),
@@ -608,7 +628,7 @@ function reinforce(s) {
     sup2 = supply(s, 2),
     pool = [0, 0, 0],
     blue = Object.entries(M.meta.kmt_fixed_reinforcements)
-      .filter(([i]) => pc(s, +i) == 1 && sup1.has(+i))
+      .filter(([i]) => pc(s, +i) == 1 && (!s.b[+i].s || s.b[+i].s == 1) && sup1.has(+i))
       .flatMap(([i, n]) => Array(n).fill(+i)),
     count = Math.max(0, blue.length - [0, 1, 2, 3, 5, 10][s.inf] - (s.perm.bomb || 0));
   if (s.temp.austere) count = Math.ceil(count / 2);
@@ -619,7 +639,11 @@ function reinforce(s) {
     if (pc(s, i) == 1 && s.stance[Z(i)] == 1 && sup1.has(i)) put(s, i, 1, 1, true);
   let ccpFixed = [];
   let ccpNodes = ids.filter(
-    (i) => pc(s, i) == 2 && sup2.has(i) && (i == s.cap[2] || capitals.includes(i) || N[i].base_area),
+    (i) =>
+      pc(s, i) == 2 &&
+      sup2.has(i) &&
+      !(s.sc == 2 && !s.perm.surrendered && Z(i) == 0) &&
+      (i == s.cap[2] || capitals.includes(i) || N[i].base_area),
   );
   {
     let capNode = ccpNodes.filter((i) => i == s.cap[2]);
@@ -636,6 +660,7 @@ function reinforce(s) {
   }
   pool[2] = s.p.filter((x) => x == 2).length + (s.perm.C25 ? 3 : 0);
   for (let z in zones) {
+    if (s.sc == 2 && !s.perm.surrendered && +z == 0) continue;
     let i =
       ids.find((i) => N[i].terrain == "rural" && Z(i) == z && pc(s, i) == 2) ||
       ids.find((i) => N[i].base_area && Z(i) == z && pc(s, i) == 2);
@@ -649,8 +674,12 @@ function reinforce(s) {
   let aid = [0, 0, 0];
   for (let ok of [s.fleet && ids.some((i) => pc(s, i) == 1 && N[i].port), pc(s, 90) == 1])
     if (ok && !s.perm.noAid && (roll(s) + +(s.pol <= -5) - (s.perm.burma ? 2 : 0) >= 6 || s.perm.W10))
-      aid[1]++;
-  if ((pc(s, 2) == 2 || pc(s, 76) == 2) && roll(s) >= 6)
+      aid[1] += s.sc == 2 && s.perm.W01 ? 2 : 1;
+  if (
+    (s.sc != 2 || s.t <= 4) &&
+    ((s.sc == 3 && pc(s, 2) == 2) || pc(s, 76) == 2) &&
+    roll(s) >= 6
+  )
     aid[2] = s.sc == 1 ? (s.t >= 5 ? 2 : 0) : 2;
   s.perm.salt = s.perm.noAid = s.perm.bomb = 0;
   for (let h of [2, 1]) {
@@ -691,7 +720,9 @@ function arrive(s) {
           : id[0] == "W" && s.sc == 1 && wz >= 0 && s.stance[wz] != 1
             ? 4
             : 1;
-      let a = mine(s, h).filter((i) => (h == 4 ? Z(i) == wz : supply(s, h).has(i)));
+      let rawPool = mine(s, h).filter((i) => (h == 4 ? Z(i) == wz : supply(s, h).has(i)));
+      let nonNe = s.sc == 2 && !s.perm.surrendered && h <= 2 ? rawPool.filter((i) => Z(i) != 0) : rawPool;
+      let a = nonNe.length ? nonNe : rawPool;
       if (a.length && h < 3)
         q.push(
           ask(
@@ -938,8 +969,8 @@ function capital(s) {
     }
 }
 function province(s) {
-  let own = P.map(
-    (p, z) =>
+  let own = P.map((p, z) => {
+    let found =
       [1, 2, 3].find(
         (h) =>
           p.nodes.filter((i) => {
@@ -947,8 +978,10 @@ function province(s) {
             if (s.sc == 1 && h == 1 && o == 4 && s.stance[Z(i)] == 1) return true;
             return o == h;
           }).length >= p.control_threshold,
-      ) || 0,
-  );
+      ) || 0;
+    if (s.sc == 2 && !s.perm.surrendered && z <= 1 && (found == 1 || found == 2)) return 0;
+    return found;
+  });
   const kmtHalf = s.sc == 2 && !s.perm.surrendered;
   for (let [z, h] of own.entries())
     if (h != s.p[z]) {
@@ -972,7 +1005,7 @@ function close(s) {
           h <= 2 &&
           s.sc == 2 &&
           !s.perm.surrendered &&
-          (Z(i) == 0 || s.f[i] == 3 - h || (!s.f[i] && s.p[area(i)] == 3 - h))
+          (Z(i) == 0 || ufProtected(s, h, i))
         )
           continue;
         // Base rule: ONLY Armies (KMT/CCP/IJA/Warlord Armies, b.a > 0) can plant control flags
@@ -1050,7 +1083,7 @@ export const canAir = (s, i) =>
       pc(s, j) == 1 &&
       j != s.temp.closed &&
       distance[i][j] <= 3 &&
-      (s.inf < 4 || j == 51),
+      (s.inf < 4 || j == 51 || (s.sc == 2 && s.perm.surrendered)),
   );
 const light = (s, b) => ["游", "騎"].includes(rank(s, b).P) || !reg(b),
   threshold = (s, b) => Math.max(1, rank(s, b).S + +(b.s == 1 && s.inf >= 4) - +!!s.temp["fast" + b.s]),
@@ -1156,7 +1189,8 @@ function leaderReach(s, h, start) {
 }
 function railReach(s, h, i) {
   let a = new Set([i]);
-  for (let j of a) for (let d of land[j]) if (rail(s, j, d) && pc(s, d) == h) a.add(d);
+  for (let j of a)
+    for (let d of land[j]) if (rail(s, j, d) && pc(s, d) == h && (!s.b[d].s || s.b[d].s == h)) a.add(d);
   a.delete(i);
   return [...a];
 }
@@ -1168,8 +1202,9 @@ function redeploy(s, t) {
     if (b.a || !reg(b)) continue;
     let targets = railReach(s, h, i);
     if (s.fleet && h == 1 && N[i].port && !s.temp.noSea)
-      targets.push(...ids.filter((j) => j != i && N[j].port && pc(s, j) == h));
+      targets.push(...ids.filter((j) => j != i && N[j].port && pc(s, j) == h && (!s.b[j].s || s.b[j].s == h)));
     for (let j of new Set(targets)) {
+      if (s.b[j].s && s.b[j].s != h) continue;
       let cap = s.b[j].a ? Math.max(0, size(s, h) - num(s.b[j])) : left;
       for (let n = 1; n <= Math.min(reg(b), left, cap); n++)
         a.push(site(i, "調往" + name(j) + "　" + n + " 兵力", { j, n }));
@@ -1180,8 +1215,7 @@ function redeploy(s, t) {
 function pcOpts(s, h, cardFlag = false) {
   if (s.temp["lost" + h]) return [];
   let a = supply(s, h);
-  const ownedByOtherChina = (i) =>
-    s.sc == 2 && !s.perm.surrendered && (s.f[i] == 3 - h || (!s.f[i] && s.p[area(i)] == 3 - h));
+  const ownedByOtherChina = (i) => ufProtected(s, h, i);
   // Base rule: ONLY supplied Armies (b.a > 0) can anchor political flag-planting; card rules override when cardFlag is true
   const canAnchor = (j) => s.b[j].s == h && a.has(j) && (cardFlag ? reg(s.b[j]) : s.b[j].a > 0);
   return ids
@@ -1386,7 +1420,18 @@ function moves(s, t) {
         en = enemy(s, h, v.s);
       if ((extra.air || extra.sea) && t.noTransport) return;
       if (k == "step") {
+        const ufStepBlocked =
+          s.sc == 2 &&
+          !s.perm.surrendered &&
+          h <= 2 &&
+          !v.s &&
+          (s.f[j] == 3 - h ||
+            (!s.perm["jp" + j] &&
+              !s.f[j] &&
+              s.p[area(j)] == 3 - h &&
+              (N[j].terrain == "city" || capitals.includes(j))));
         if (
+          ufStepBlocked ||
           (v.s && v.s != h && !en && v.s != 5) ||
           (v.s == 5 && (u || !locs.has(i))) ||
           (!has && !u && pc(s, j) && pc(s, j) != h && s.p[area(j)] && s.p[area(j)] != h) ||
@@ -1471,7 +1516,7 @@ function moves(s, t) {
   )
     add(i, fortCost, "fort", "修築工事");
   const unitedFrontBlocked =
-    s.sc == 2 && !s.perm.surrendered && (Z(i) == 0 || s.f[i] == 3 - h || (!s.f[i] && s.p[area(i)] == 3 - h));
+    s.sc == 2 && !s.perm.surrendered && (Z(i) == 0 || ufProtected(s, h, i));
   const commissarRoot =
     h == 2 &&
     !u &&
@@ -1492,19 +1537,42 @@ function moves(s, t) {
     for (let m = 1; m <= Math.min(num(b), b.a ? size(s, h) : light(s, b) ? 3 : 6); m++)
       if (m != n) add(i, 0, m < n ? "drop" : "pick", "帶領 " + m + " 兵力 · 留 " + (num(b) - m), { amount: m });
   }
+  const postWarLift = s.sc == 2 && s.perm.surrendered;
   if (h == 1 && s.river && N[i].yangtze_port)
-    for (let j of ids) if (N[j].yangtze_port && pc(s, j) == h) add(j, 2, "step", "河運", { carry: 3 });
-  if (h == 1 && N[i].airport && s.inf <= 2 && canAir(s, i) && !t.noAir && (s.sc != 2 || s.perm.W01))
     for (let j of ids)
-      if (N[j].airport && pc(s, j) == h && j != s.temp.closed)
-        add(j, 3, "step", "空運", { air: 1, carry: 3 });
+      if (N[j].yangtze_port && (pc(s, j) == h || (postWarLift && s.b[j].s == 5 && reg(b) > 0 && locs.has(i))))
+        add(j, 2, "step", "河運", { carry: 3 });
+  if (
+    h == 1 &&
+    N[i].airport &&
+    (s.inf <= 2 || postWarLift) &&
+    canAir(s, i) &&
+    !t.noAir &&
+    (s.sc != 2 || s.perm.W01 || postWarLift)
+  )
+    for (let j of ids)
+      if (
+        N[j].airport &&
+        (pc(s, j) == h || (postWarLift && s.b[j].s == 5 && reg(b) > 0 && locs.has(i))) &&
+        j != s.temp.closed
+      )
+        add(j, 3, "step", s.b[j].s == 5 ? "空運受降" : "空運", { air: 1, carry: 3 });
   if (N[i].port && ((h == 1 && s.fleet && !s.temp.noSea) || (h == 2 && s.perm.C04)))
     for (let j of ids)
-      if (N[j].port && (h == 1 || adj[i].includes(j)))
-        add(j, pc(s, j) == h ? (h == 1 && s.inf >= 3 ? 4 : 3) : 4, "step", pc(s, j) == h ? "海運" : "登陸", {
-          sea: 1,
-          carry: t.major ? 6 : 3,
-        });
+      if (N[j].port && (h == 1 || adj[i].includes(j))) {
+        let accept = postWarLift && h == 1 && s.b[j].s == 5 && reg(b) > 0 && locs.has(i);
+        let friendlyPort = pc(s, j) == h || accept;
+        add(
+          j,
+          friendlyPort ? (h == 1 && s.inf >= 3 && !accept ? 4 : 3) : 4,
+          "step",
+          accept ? "海運受降" : pc(s, j) == h ? "海運" : "登陸",
+          {
+            sea: 1,
+            carry: t.major ? 6 : 3,
+          },
+        );
+      }
   if (t.transport && [17, 19, 28, 10].some((j) => pc(s, j) == 1))
     for (let d of [17, 19, 28, 10]) if (pc(s, d) == 1) add(d, mp, "step", "戰略接運", { carry: 4 });
   if (
@@ -1528,7 +1596,7 @@ export function marchStrength(s, t, a = {}) {
 }
 const manchuriaLocked = (s, h, i) => h <= 2 && s.sc == 2 && !s.perm.surrendered && Z(i) == 0;
 function ufBlocked(s, h, i) {
-  return h <= 2 && s.sc == 2 && !s.perm.surrendered && (s.f[i] == 3 - h || (!s.f[i] && s.p[area(i)] == 3 - h));
+  return ufProtected(s, h, i);
 }
 function consumeCardFlag(s, t) {
   if (!t) return;
@@ -1769,7 +1837,7 @@ function retreat(s, x, att = false) {
   ])
     if (arr.length) return arr;
   if (h == 1 && s.fleet && !s.temp.noSea && !(i == 19 && s.temp.noSea19) && N[i].port)
-    return ids.filter((j) => j != i && N[j].port && pc(s, j) == 1);
+    return ids.filter((j) => j != i && N[j].port && pc(s, j) == 1 && (!s.b[j].s || s.b[j].s == 1));
   return [];
 }
 function battle(s, x) {
@@ -1783,9 +1851,8 @@ function battle(s, x) {
     join(s, i, b);
     if (h == 3) ensureIjaArmy(s, s.b[i], false);
     if (h == 4) ensureWarlordArmy(s, i);
-    const ufBlocked =
-      h <= 2 && s.sc == 2 && !s.perm.surrendered && (s.f[i] == 3 - h || (!s.f[i] && s.p[area(i)] == 3 - h));
-    if (!ufBlocked) {
+    const ufLock = h <= 2 && ufProtected(s, h, i);
+    if (!ufLock) {
       if (h >= 3 && s.b[i].a) s.f[i] = h;
       else if (x.t?.flag && !x.t.s04Flagged) {
         s.f[i] = h;
@@ -1880,9 +1947,11 @@ function battle(s, x) {
       seq: s.serial,
       turn: s.t,
     };
+    let prevDefSide = d.s;
     destroy(s, d);
     s.b[i] = b;
     if (h == 3) {
+      s.perm["jp" + i] = 1;
       ensureIjaArmy(s, b, false);
       let cap = b.a ? 12 : 6;
       if (b.n > cap) {
@@ -1892,6 +1961,8 @@ function battle(s, x) {
       }
     } else if (h == 4) {
       ensureWarlordArmy(s, i);
+    } else if (s.sc == 2 && h <= 2 && prevDefSide == 3 && s.f[i] == 3 - h) {
+      s.f[i] = 0;
     }
     if (h >= 3 && b.a) s.f[i] = h;
     else if (x.t?.flag && !x.t.s04Flagged && !ufBlocked(s, h, i)) {
@@ -1943,6 +2014,7 @@ function escape(s, x, j) {
   if (ci >= 0) s.q.splice(0, ci + 1);
   if (pc(s, j) && pc(s, j) != d.s && !tag(s, d, "鐵壁")) hurt(s, d, 1);
   if (!land[x.i].includes(j) && num(d) > 6) hurt(s, d, num(d) - 6);
+  let prevDefSide = d.s;
   if (num(d)) join(s, j, d);
   s.b[x.i] = blank();
   s.bat = null;
@@ -1951,13 +2023,14 @@ function escape(s, x, j) {
     if (x.h == 3) {
       mergeIja(s, x.i, x.b);
       if (s.b[x.i].a) s.f[x.i] = 3;
-      if (x.card) postJapan(s, x, true);
+      if (x.card) postJapan(s, { ...x, captured: prevDefSide != 3 }, true);
       capital(s);
     } else if (x.h == 4) {
       join(s, x.i, x.b);
       ensureWarlordArmy(s, x.i);
       if (s.b[x.i].a) s.f[x.i] = 4;
     } else {
+      if (s.sc == 2 && x.h <= 2 && prevDefSide == 3 && s.f[x.i] == 3 - x.h) s.f[x.i] = 0;
       if (x.t?.flag && !x.t.s04Flagged && !ufBlocked(s, x.h, x.i)) {
         s.f[x.i] = x.h;
         consumeCardFlag(s, x.t);
@@ -2211,9 +2284,11 @@ function settle(s, x, j) {
     }
   }
   if (win) {
+    let prevDefSide = r.v;
     s.b[i] = a;
     delete s.fort[i];
     if (h == 3) {
+      s.perm["jp" + i] = 1;
       ensureIjaArmy(s, a, false);
       let cap = a.a ? 12 : 6;
       if (a.n > cap) {
@@ -2223,6 +2298,8 @@ function settle(s, x, j) {
       }
     } else if (h == 4) {
       ensureWarlordArmy(s, i);
+    } else if (s.sc == 2 && h <= 2 && prevDefSide == 3 && s.f[i] == 3 - h) {
+      s.f[i] = 0;
     }
     if (h >= 3 && a.a) s.f[i] = h;
     else if (x.t?.flag && !x.t.s04Flagged && !ufBlocked(s, h, i)) {
@@ -2531,9 +2608,9 @@ function eventLegal(s, id, h) {
     at = (i) => a[i].s == h,
     areaOK = (xs) => own.some((i) => xs.includes(Z(i)));
   let tests = {
-    S19: () => ids.some((i) => pc(s, i) == h && (city.includes(i) || N[i].base_area) && supply(s, h).has(i)),
-    S20: () => [...supply(s, h)].some((i) => pc(s, i) == h),
-    S24: () => ids.some((i) => pc(s, i) == h && supply(s, h).has(i) && (s.fort[i] || 0) < 2),
+    S19: () => ids.some((i) => pc(s, i) == h && free(i) && (city.includes(i) || N[i].base_area) && supply(s, h).has(i)),
+    S20: () => [...supply(s, h)].some((i) => pc(s, i) == h && free(i)),
+    S24: () => ids.some((i) => pc(s, i) == h && free(i) && supply(s, h).has(i) && (s.fort[i] || 0) < 2),
     E13: () => [41, 59, 56].some(free),
     E22: () => areaOK([3, 5]),
     E29: () => ids.some((j) => Z(j) == 4 && s.b[j].g),
@@ -2545,7 +2622,7 @@ function eventLegal(s, id, h) {
     W23: () => [90, 86].some(free),
     W24: () => own.some((j) => [10, 13].includes(area(j))),
     W33: () => [8, 4].some(free),
-    W34: () => ids.some((j) => pc(s, j) == 3 && !sp(s, j) && ["forest", "rural"].includes(N[j].terrain)),
+    W34: () => ids.some((j) => Z(j) != 0 && pc(s, j) == 3 && !sp(s, j) && ["forest", "rural"].includes(N[j].terrain)),
     C02: () => h == 1 || [61, 90].some((i) => a[i].s == 1),
     C13: () => [41, 30, 10].some(free),
     C15: () => [30, 39].some(free),
@@ -2648,7 +2725,7 @@ function event(s, id, h, a = {}) {
       if (!i)
         return choose(
           ids
-            .filter((i) => pc(s, i) == h && (city.includes(i) || N[i].base_area) && supply(s, h).has(i))
+            .filter((i) => pc(s, i) == h && friendly(i) && (city.includes(i) || N[i].base_area) && supply(s, h).has(i))
             .flatMap((j) => [
               site(j, "正規軍 +2"),
               ...(blue ? [site(j, "灰軍 +3 · 動搖 +1", { gray: 1 })] : []),
@@ -2658,7 +2735,7 @@ function event(s, id, h, a = {}) {
       if (a.gray) unrest(s, Z(i), 1);
       break;
     case "S20": {
-      const targets = [...supply(s, h)].filter((j) => pc(s, j) == h);
+      const targets = [...supply(s, h)].filter((j) => pc(s, j) == h && friendly(j));
       if (!i)
         return choose(
           targets.flatMap((j) => [
@@ -2695,7 +2772,7 @@ function event(s, id, h, a = {}) {
       add(i, 1);
       break;
     case "S24":
-      if (!i) return choose(ids.filter((j) => pc(s, j) == h && supply(s, h).has(j) && (s.fort[j] || 0) < 2));
+      if (!i) return choose(ids.filter((j) => pc(s, j) == h && friendly(j) && supply(s, h).has(j) && (s.fort[j] || 0) < 2));
       s.fort[i] = (s.fort[i] || 0) + 1;
       break;
     case "S25":
@@ -3089,7 +3166,13 @@ function event(s, id, h, a = {}) {
       break;
     case "W34":
       for (let j of ids
-        .filter((j) => pc(s, j) == 3 && !sp(s, j) && ["forest", "rural"].includes(N[j].terrain))
+        .filter((j) => Z(j) != 0 && pc(s, j) == 3 && !sp(s, j) && ["forest", "rural"].includes(N[j].terrain))
+        .sort(
+          (a1, a2) =>
+            (N[a2].base_area ? 4 : 0) +
+            +land[a2].some((k) => rail(s, a2, k)) * 2 -
+            ((N[a1].base_area ? 4 : 0) + +land[a1].some((k) => rail(s, a1, k)) * 2),
+        )
         .slice(0, 2)) {
         mark(j);
         add(j, 1, false, true);
@@ -3610,6 +3693,7 @@ function drawIjaLeaders(s, count = 1) {
   return out;
 }
 function mergeIja(s, i, incoming) {
+  s.perm["jp" + i] = 1;
   let b = s.b[i];
   if (!b.s) {
     s.b[i] = incoming;
@@ -3668,6 +3752,7 @@ function ijaDeploy(s, port, spCount, drawCount, forceArmy, opts = {}) {
     });
     return { at: port, leaders, army: b.a, summary };
   } else {
+    let wasNonIja = pc(s, port) != 3;
     mergeIja(s, port, b);
     if (s.b[port].a) s.f[port] = 3;
     let cur = s.b[port],
@@ -3680,7 +3765,7 @@ function ijaDeploy(s, port, spCount, drawCount, forceArmy, opts = {}) {
       " 兵力" +
       (cur.a ? "（第 " + cur.a + " 方面軍 · " + bossName + "，共 " + cur.n + " 兵力）" : "（" + bossName + "）");
     log(s, summary);
-    if (opts.card) postJapan(s, { card: opts.card, i: port }, true);
+    if (opts.card) postJapan(s, { card: opts.card, i: port, captured: wasNonIja }, true);
     capital(s);
     return { at: port, leaders, army: cur.a, summary };
   }
@@ -3769,9 +3854,10 @@ function ijaExecuteMove(s, { id, k, u, v, axisId, planes = 0, bonus = 0, silentR
     " 兵力）";
   log(s, msg);
   if (!s.b[v].s || s.b[v].s == 3) {
+    let wasNonIja = pc(s, v) != 3;
     mergeIja(s, v, moving);
     if (s.b[v].a) s.f[v] = 3;
-    postJapan(s, { card: k, i: v }, true);
+    postJapan(s, { card: k, i: v, captured: wasNonIja }, true);
     capital(s);
     if (!silentReveal) setAiReveal(s, id, { at: v, from: u, army: s.b[v].a, leaders: [...s.b[v].l], summary: msg });
     else if (s.aiReveal?.id == id) s.aiReveal.summary += " ｜ " + msg;
@@ -3916,6 +4002,7 @@ function japan(s, id) {
     s.ja = 0;
     s.fleet = 51;
     s.river = true;
+    s.air = Math.min(airMax(s), s.air + 1);
     // Soviet August Storm hands northern Manchuria entry to CCP
     occupy(s, 2, 2, 2);
     occupy(s, 3, 2, 2);
@@ -4088,14 +4175,18 @@ function japan(s, id) {
 }
 function postJapan(s, x, won) {
   let k = x.card,
-    i = x.i;
+    i = x.i,
+    newlyTaken = x.captured !== false;
   if (won) {
-    if (i == 42 || i == 41 || i == 56) inflation(s, 1);
-    if (i == 69) s.fleet = 0;
-    if (i == 41) {
-      put(s, 86, 1, 2);
-      put(s, 76, 2, 2);
+    if (newlyTaken && (i == 42 || i == 41 || i == 56) && !s.perm["fall" + i]) {
+      s.perm["fall" + i] = 1;
+      inflation(s, 1);
+      if (i == 41) {
+        put(s, 86, 1, 2);
+        put(s, 76, 2, 2);
+      }
     }
+    if (newlyTaken && i == 69) s.fleet = 0;
   } else {
     if (k == 2) setSW(s, 1, 4);
     if (k == 16) {
@@ -4115,7 +4206,9 @@ function options(s, t) {
     case "cup": {
       if (!s.cup[h]?.length) return [];
       let sup = supply(s, h),
-        pool = mine(s, h).filter((j) => sup.has(j));
+        rawPool = mine(s, h).filter((j) => sup.has(j)),
+        nonNe = s.sc == 2 && !s.perm.surrendered && h <= 2 ? rawPool.filter((j) => Z(j) != 0) : rawPool,
+        pool = nonNe.length ? nonNe : rawPool;
       if (!pool.length) return [];
       let leaderless = pool.filter((j) => s.b[j].a && !s.b[j].l.length);
       if (leaderless.length) return leaderless.map((j) => site(j, "盲抽將領接掌兵團"));
