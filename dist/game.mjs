@@ -1,7 +1,7 @@
 import * as E from "./engine.mjs";
 import { watchStep, verifyWatch } from "./watch.mjs";
 import { SIM_PROFILES, SIM_COUNTS, aggregateBatch, buildBatchJsonChunks } from "./sim.mjs";
-import { W, H, x, y, route, viewport, overview } from "./board.mjs";
+import { W, H, x, y, route, viewport, overview, getTile, allTileKeys } from "./board.mjs";
 import {
   N,
   L,
@@ -67,6 +67,8 @@ const icon = (k) => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + pa
   dot = (h) => '<i class="dot s' + h + '"></i>',
   cardImg = (id) => "art/cards/" + id + ".webp" + (id.startsWith("J") ? "?v=5" : ""),
   portrait = (id, back) => "art/leaders/" + id + "_" + (back ? "back" : "front") + ".webp",
+  artImg = (p) => "art/" + p + ".webp",
+  bgImgs = ["terrain.jpg", "art/a1/overview.webp?v=600d"],
   lab = (h) => dot(h) + side[h],
   year = (i) => years[i],
   key = "jsmx-v1-",
@@ -103,7 +105,11 @@ let s = null,
   simSeedInput = "",
   simWorker = null,
   simPool = [],
-  simState = null;
+  simState = null,
+  assetsReady = false,
+  preloading = false,
+  preloadSeq = 0;
+const assetHold = new Map();
 const simHistKey = "jsmx-sim-wins-v1";
 function readSimHistory() {
   try {
@@ -267,10 +273,19 @@ dialog.oncancel = (e) => {
 };
 const CHANGELOG = [
   {
+    ver: "v5.6.1",
+    date: "2026-12-26",
+    title: "戰局啟動全圖案預載系統與 600 DPI 版圖圖磚記憶體快取",
+    badge: "最新",
+    items: [
+      "新增進入戰局前「全圖案完整預載」機制：點擊開始戰役、繼續對局、讀取存檔、電腦觀戰或快速模擬進入遊戲後，先完整載入全套 479 張美術資源（70 枚 600 DPI A1 戰略版圖圖磚與全景底圖、90 位將領正反雙面共 180 張肖像、210 張歷史與指令卡牌＋3 款牌背、部隊與雙面算子圖表），確認 100% 載入完成後才正式開始戰局與電腦行動。",
+      "新增即時分類載入進度畫面：同步顯示總進度百分比、已載入張數與四大圖案分類即時進度，並將所有已載入圖磚常駐於記憶體圖磚池，消除平移縮放地圖、抽牌與開啟將領／會戰視窗時的圖片延遲或閃爍。",
+    ],
+  },
+  {
     ver: "v5.6",
     date: "2026-12-26",
     title: "雙勢力獨立非對稱戰略 AI、劇本 II 抗戰三大漏洞修補與空海受降史實化",
-    badge: "最新",
     items: [
       "雙勢力獨立戰略 AI 架構（KMT 國家正規軍大腦 vs CCP 革命游擊／運動戰大腦）：徹底分離國、共雙方的盤面評估、事件卡價值與行動優先序，並由對稱共同隨機數（Paired CRN）MCTS 驅動。國府 AI 專注省控門檻投影、單卡多格插旗奪省、後方低損耗分駐（≤2–3 兵零損耗）、抗戰初期彈性遲滯與敢死隊時機、第 8 回合預留第 7 輪受降手牌及長江防線／遷台決策；中共 AI 專注農村山林根據地分散割據、敵後破襲日軍鐵路補給線、游擊整編與五大野戰軍運動殲敵。",
       "修補劇本 II 三大規則漏洞（零處觸發驗證通過）：① 修正上海／南京／武漢已由日軍佔領後增援或路過重複觸發「幽靈通膨」之錯誤（每城限首次由非日軍失陷時 +1 通膨）；② 新增 J30 前「抗日統一戰線防吃豆腐」保護（禁止和平踏入盟友旗格或未曾淪陷之盟友省控城／大後方，借道未淪陷無旗格不奪控，僅日佔淪陷格與關內交戰省根據地開放敵後游擊奪控）；③ 補齊 J30 前「關東軍滿洲封鎖」閉環（W34 限關內日佔區，投降前東北不領固定增援、不生游擊、不作抽將登場點且不提前翻省章）。",
@@ -688,7 +703,201 @@ function persist(i = 0) {
     toast("無法儲存，請匯出 JSON");
   }
 }
+function buildAssetJobs() {
+  const jobs = [];
+  for (const u of bgImgs) jobs.push({ cat: 0, getUrl: () => u, decode: true });
+  for (const k of allTileKeys()) jobs.push({ cat: 0, tileKey: k });
+  for (const id of Object.keys(L)) {
+    jobs.push({ cat: 1, getUrl: () => portrait(id, false) });
+    jobs.push({ cat: 1, getUrl: () => portrait(id, true) });
+  }
+  for (const k of ["main", "ija", "warlord"]) jobs.push({ cat: 2, getUrl: () => artImg(k), decode: true });
+  for (const id of Object.keys(C)) jobs.push({ cat: 2, getUrl: () => cardImg(id) });
+  for (const [h, u, g] of [
+    [1, 0, 0],
+    [1, 0, 1],
+    [2, 0, 0],
+    [2, 1, 0],
+    [3, 0, 0],
+  ])
+    jobs.push({ cat: 3, getUrl: () => unitArt(h, u, g), decode: true });
+  for (const n of [1, 2, 3]) {
+    jobs.push({ cat: 3, getUrl: () => artImg("counters-" + n + "-front") });
+    jobs.push({ cat: 3, getUrl: () => artImg("counters-" + n + "-back") });
+  }
+  for (const i of [1, 2, 3]) jobs.push({ cat: 3, getUrl: () => artImg(String(i)) });
+  return jobs;
+}
+function waitImageLoaded(img, url, eagerDecode = false) {
+  return new Promise((resolve) => {
+    let settled = false,
+      retried = false,
+      timer = setTimeout(() => finish(false), 12000);
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      img.onload = img.onerror = null;
+      if (ok && eagerDecode && typeof img.decode === "function" && img.naturalWidth > 0) {
+        img
+          .decode()
+          .catch(() => {})
+          .finally(() => resolve(true));
+      } else resolve(ok);
+    };
+    if (img.src && img.complete) {
+      if (img.naturalWidth > 0) return finish(true);
+      if (!url.startsWith("blob:") && !url.startsWith("data:")) {
+        retried = true;
+        img.src = url + (url.includes("?") ? "&" : "?") + "r=1";
+      } else return finish(false);
+    }
+    img.onload = () => finish(true);
+    img.onerror = () => {
+      if (!retried && !url.startsWith("blob:") && !url.startsWith("data:")) {
+        retried = true;
+        img.src = url + (url.includes("?") ? "&" : "?") + "r=1";
+        return;
+      }
+      finish(false);
+    };
+    if (!img.src) img.src = url;
+    if (img.complete && img.naturalWidth > 0) finish(true);
+  });
+}
+function preloadAllAssets(targetSc, targetMode, onReady) {
+  stop();
+  simState = null;
+  s = null;
+  dialog.close();
+  dialog.innerHTML = "";
+  const seq = ++preloadSeq;
+  preloading = true;
+  const jobs = buildAssetJobs(),
+    total = jobs.length,
+    catNames = ["戰略版圖與地形", "雙面將領肖像", "歷史與指令卡牌", "部隊與雙面算子"],
+    catTotals = [0, 0, 0, 0],
+    catDone = [0, 0, 0, 0];
+  for (const j of jobs) catTotals[j.cat]++;
+  const modeLabel =
+    targetMode === 4
+      ? "快速模擬"
+      : targetMode === 3
+        ? "電腦觀戰"
+        : targetMode
+          ? "執掌" + side[targetMode]
+          : "同機雙人";
+  app.innerHTML =
+    '<section class="preload-screen" aria-live="polite"><div class="preload-card"><div class="flex brand preload-brand">' +
+    seal +
+    '<span class="brandname">江山與民心</span><em>1927 — 1949</em></div>' +
+    '<div class="preload-sub">' +
+    ["", "劇本 I", "劇本 II", "劇本 III"][targetSc] +
+    " · " +
+    scenes[targetSc] +
+    "（" +
+    year(targetSc) +
+    "）　｜　" +
+    modeLabel +
+    "</div>" +
+    '<h2 class="preload-title">正在載入全部戰場圖案資源…</h2>' +
+    '<p class="preload-hint">全部圖案載入完成後將自動開始進行遊戲</p>' +
+    '<div class="preload-meter-head"><b id="preloadPct">0%</b><span id="preloadCount">0 / ' +
+    total +
+    " 張圖案</span></div>" +
+    '<div class="preload-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="preloadFill" style="width:0%"></i></div>' +
+    '<div class="preload-cats">' +
+    catNames
+      .map(
+        (nm, idx) =>
+          '<div class="preload-cat" id="preloadCat' +
+          idx +
+          '"><span>' +
+          nm +
+          '</span><b id="preloadCatNum' +
+          idx +
+          '">0 / ' +
+          catTotals[idx] +
+          "</b></div>",
+      )
+      .join("") +
+    "</div>" +
+    '<div class="preload-actions">' +
+    btn("cancelLoad", "返回主選單") +
+    "</div></div></section>";
+  let done = 0,
+    cursor = 0,
+    rafId = 0;
+  const paint = () => {
+    rafId = 0;
+    if (seq !== preloadSeq) return;
+    const pct = total ? Math.floor((done * 100) / total) : 100;
+    const pctEl = $("#preloadPct"),
+      cntEl = $("#preloadCount"),
+      fillEl = $("#preloadFill"),
+      barEl = $(".preload-track");
+    if (pctEl) pctEl.textContent = pct + "%";
+    if (cntEl) cntEl.textContent = done + " / " + total + " 張圖案";
+    if (fillEl) fillEl.style.width = pct + "%";
+    if (barEl) barEl.setAttribute("aria-valuenow", String(pct));
+    for (let i = 0; i < 4; i++) {
+      const numEl = $("#preloadCatNum" + i),
+        boxEl = $("#preloadCat" + i);
+      if (numEl) numEl.textContent = catDone[i] + " / " + catTotals[i];
+      if (boxEl) boxEl.classList.toggle("done", catDone[i] >= catTotals[i]);
+    }
+  };
+  const schedulePaint = () => {
+    if (!rafId && typeof requestAnimationFrame === "function") rafId = requestAnimationFrame(paint);
+  };
+  const nextFrame = () =>
+    new Promise((r) => (typeof requestAnimationFrame === "function" ? requestAnimationFrame(() => r()) : setTimeout(r, 0)));
+  (async () => {
+    await nextFrame();
+    if (seq !== preloadSeq) return;
+    let sinceYield = 0;
+    const workerRun = async () => {
+      while (cursor < total && seq === preloadSeq) {
+        const j = jobs[cursor++];
+        if (j.tileKey) {
+          const tile = getTile(j.tileKey);
+          await waitImageLoaded(tile, tile.src, false);
+          if (tile.naturalWidth > 0) tile.decoding = "sync";
+        } else {
+          const url = j.getUrl();
+          let img = assetHold.get(url);
+          if (!img) {
+            img = new Image();
+            img.decoding = "async";
+            assetHold.set(url, img);
+          }
+          await waitImageLoaded(img, url, !!j.decode);
+        }
+        done++;
+        catDone[j.cat]++;
+        schedulePaint();
+        if (++sinceYield >= 28) {
+          sinceYield = 0;
+          await nextFrame();
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: 24 }, workerRun));
+    if (seq !== preloadSeq) return;
+    if (rafId && typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafId);
+    paint();
+    assetsReady = true;
+    preloading = false;
+    await nextFrame();
+    if (seq !== preloadSeq) return;
+    onReady();
+  })();
+}
 function start(state) {
+  if (!assetsReady && typeof HTMLImageElement !== "undefined") {
+    return preloadAllAssets(state.sc, state.mode, () => start(state));
+  }
+  preloading = false;
   stop();
   simState = null;
   drawer = "";
@@ -3696,6 +3905,10 @@ function startBatchSimulation(baseSeed, targetCount) {
   }
 }
 function startSimulation(overrideSeed = null) {
+  if (!assetsReady && typeof HTMLImageElement !== "undefined") {
+    return preloadAllAssets(sc, 4, () => startSimulation(overrideSeed));
+  }
+  preloading = false;
   stop();
   drawer = "";
   mapOnly = false;
@@ -4323,6 +4536,12 @@ function doAction(a) {
   );
 }
 function command(k) {
+  if (k === "cancelLoad") {
+    preloadSeq++;
+    preloading = false;
+    return lobby();
+  }
+  if (preloading) return;
   let [cmd, arg] = k.split(":"),
     n = +arg;
   if (k === "next") {

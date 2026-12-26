@@ -4,7 +4,35 @@ export const W = 9933,
   H = 7016,
   x = (i) => N[i].px,
   y = (i) => N[i].py;
-const size = 1024;
+const size = 1024,
+  tilePool = new Map();
+export function allTileKeys() {
+  const keys = [];
+  for (let u = 0; u < W; u += size) {
+    for (let v = 0; v < H; v += size) keys.push(u + "-" + v);
+  }
+  return keys;
+}
+export function getTile(key) {
+  let tile = tilePool.get(key);
+  if (!tile) {
+    const [u, v] = key.split("-").map(Number);
+    tile = new Image();
+    tile.dataset.tile = key;
+    tile.alt = "";
+    tile.draggable = false;
+    tile.decoding = "async";
+    Object.assign(tile.style, {
+      left: (100 * u) / W + "%",
+      top: (100 * v) / H + "%",
+      width: (100 * Math.min(W - u, size)) / W + "%",
+      height: (100 * Math.min(H - v, size)) / H + "%",
+    });
+    tile.src = "art/a1/" + key + ".webp?v=600d";
+    tilePool.set(key, tile);
+  }
+  return tile;
+}
 export function viewport(m, dx, dy, zoom) {
   const w = m.clientWidth,
     h = m.clientHeight,
@@ -25,22 +53,7 @@ export function viewport(m, dx, dy, zoom) {
     }
   }
   for (let tile of [...bg.children]) if (!visible.delete(tile.dataset.tile)) tile.remove();
-  for (let key of visible) {
-    const [u, v] = key.split("-").map(Number);
-    const tile = new Image();
-    tile.dataset.tile = key;
-    tile.alt = "";
-    tile.draggable = false;
-    tile.decoding = "async";
-    Object.assign(tile.style, {
-      left: (100 * u) / W + "%",
-      top: (100 * v) / H + "%",
-      width: (100 * Math.min(W - u, size)) / W + "%",
-      height: (100 * Math.min(H - v, size)) / H + "%",
-    });
-    tile.src = "art/a1/" + key + ".webp?v=600d";
-    bg.append(tile);
-  }
+  for (let key of visible) bg.append(getTile(key));
 }
 const bounds = [0, W, 0, H];
 export function overview(m) {

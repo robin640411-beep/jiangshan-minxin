@@ -98,6 +98,8 @@ let game = inline(
     'cardImg = (id) => "art/cards/" + id + ".webp" + (id.startsWith("J") ? "?v=5" : ""),',
     'cardImg = (id) => asset("art/cards/" + id + ".webp"),',
   )
+  .replace('artImg = (p) => "art/" + p + ".webp",', 'artImg = (p) => asset("art/" + p + ".webp"),')
+  .replace('bgImgs = ["terrain.jpg", "art/a1/overview.webp?v=600d"],', "bgImgs = [],")
   .replace(/=> ("art\/(?:cards|leaders)\/".*?\.webp"),/g, "=> asset($1),")
   .replace(/src="art\/' \+\s+i \+\s+'\.webp"/, 'src="\' + asset("art/"+i+".webp") + \'"')
   .replace('background:url(art/counters-" +', 'background:url(" + asset("art/counters-" +')
